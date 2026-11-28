@@ -2,7 +2,7 @@
  * Typed client for the backend's wallet-linking endpoints (M2 W1 — gatewayz-backend#2251).
  * Bearer-authenticated via makeAuthenticatedRequest, calling the backend directly
  * (`${API_BASE_URL}/auth/wallet/*`), matching the dominant pattern for authenticated
- * settings calls in this codebase (see src/lib/wayz/staking-api.ts, src/app/settings/page.tsx,
+ * settings calls in this codebase (see src/app/settings/page.tsx,
  * src/app/settings/credits/page.tsx — three of the four settings pages call the backend
  * directly rather than through a Next `/api/*` proxy; only src/app/settings/keys/page.tsx
  * proxies, for a route that already existed as `/api/user/api-keys`).
@@ -19,6 +19,8 @@ export interface LinkedWallet {
   wallet_client_type: string | null;
   is_primary: boolean;
   verified_at: string | null;
+  /** CAIP-2 namespace from the backend, e.g. "eip155" or "cip34" (Cardano). Absent on older responses. */
+  chain_namespace?: string | null;
 }
 
 export interface WalletLinkNonce {

@@ -29,6 +29,8 @@ const DIRS_TO_EXCLUDE = [
   'organizations/[name]',   // Dynamic organization pages
   'sandbox/[sandboxId]',    // Dynamic sandbox pages
   'share/[token]',          // Dynamic share pages
+  'staking',                // force-dynamic (real 404 status for its gate); web-only
+  'stake',                  // vault notice pages, geo-gated by middleware; web-only
 ];
 
 function moveExcludedDirs() {

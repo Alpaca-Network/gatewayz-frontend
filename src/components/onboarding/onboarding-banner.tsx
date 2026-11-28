@@ -52,9 +52,12 @@ export function OnboardingBanner() {
       return;
     }
 
-    // Check if onboarding is completed
+    // Check if onboarding is completed. An account that has already topped up
+    // is past onboarding too: this covers returning users whose session was
+    // restored from cache (no fresh sign-in, so the auth context never got the
+    // chance to mark them onboarded).
     const completed = safeLocalStorageGet('gatewayz_onboarding_completed');
-    if (completed) {
+    if (completed || hasToppedUp) {
       setVisible(false);
       return;
     }
@@ -228,8 +231,10 @@ export function OnboardingBanner() {
 
     // Chat will adjust automatically via CSS classes
 
-    // Remember dismissal for this session
-    safeSessionStorage.setItem('onboarding_banner_dismissed', 'true');
+    // Closing the banner ends onboarding for good in this browser (same flag as
+    // "Finish" on /onboarding). It used to be session-only, so it reappeared on
+    // every new sign-in.
+    safeLocalStorageSet('gatewayz_onboarding_completed', 'true');
   };
 
   const completedCount = tasks.filter(t => t.completed).length;

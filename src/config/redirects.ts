@@ -20,22 +20,6 @@ export const TERRAGON_DASHBOARD_URL = 'https://terragon-www-production.up.railwa
  */
 export function getRedirects(): Redirect[] {
   return [
-    // Staking is out of the product for now (WAYZ is hidden), so this is
-    // unconditional rather than gated on the contract addresses.
-    //
-    // The conditional version did not work: next.config.ts evaluates these
-    // rules at BUILD time, while the page's own gate evaluates at REQUEST
-    // time, and the two disagreed about whether WAYZ was configured — so no
-    // rule was emitted and /staking kept answering 200. Verified against the
-    // unconditional /deck rule in this same file, which returns 307 correctly.
-    //
-    // To bring staking back: delete this entry. The page's own gate and the
-    // header nav link both still key off the contract addresses.
-    {
-      source: '/staking',
-      destination: '/',
-      permanent: false,
-    },
     // Deck presentation redirect
     {
       source: '/deck',
@@ -70,6 +54,12 @@ export function getRedirects(): Redirect[] {
     {
       source: '/catalog/providers',
       destination: '/models',
+      permanent: false,
+    },
+    // The WAYZ testnet staking dashboard was retired; /stake is the vault notice.
+    {
+      source: '/staking',
+      destination: '/stake',
       permanent: false,
     },
   ];

@@ -6,10 +6,109 @@ import { useGatewayzAuth } from "@/context/gatewayz-auth-context";
 import {
   getSessionTransferParams,
   cleanupSessionTransferParams,
-  storeSessionTransferToken,
-  getStoredSessionTransferToken,
 } from "@/integrations/privy/auth-session-transfer";
-import { saveApiKey, saveUserData, type UserData } from "@/lib/api";
+import {
+  getSessionTransferCode,
+  redeemSessionTransferCode,
+  confirmAccountSwitch,
+  accountLabel,
+} from "@/integrations/privy/session-transfer-code";
+import { getUserData, saveApiKey, saveUserData, type UserData } from "@/lib/api";
+import { safeReturnUrl } from "@/lib/safe-return-url";
+
+/**
+ * The account this browser is already signed into, if any. `null` when there is
+ * no stored API key. `user_id` is null when the key is there but no profile is.
+ */
+function currentSession(): { apiKey: string; user: UserData | null } | null {
+  try {
+    const apiKey = localStorage.getItem("gatewayz_api_key");
+    if (!apiKey) {
+      return null;
+    }
+    const user = typeof getUserData === "function" ? getUserData() : null;
+    return { apiKey, user };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Legacy credential-in-URL transfer params. The old `?token=&userId=` path was
+ * removed: www.gatewayz.ai sends a one-time `?code=` only. If a stale link
+ * still carries them, they are stripped from the URL and ignored, never stored.
+ */
+const LEGACY_TRANSFER_PARAMS = ["token", "userId"] as const;
+
+function stripLegacyTransferParams(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    const url = new URL(window.location.href);
+    const found = LEGACY_TRANSFER_PARAMS.filter((name) => url.searchParams.has(name));
+    if (found.length === 0) {
+      return;
+    }
+    for (const name of found) {
+      url.searchParams.delete(name);
+    }
+    window.history.replaceState(window.history.state, document.title, url.pathname + url.search + url.hash);
+    // Never log the values
+    console.warn("[SessionInit] Ignored legacy session-transfer params (no longer supported):", found.join(", "));
+  } catch (error) {
+    console.warn("[SessionInit] Failed to strip legacy session-transfer params", {
+      error: error instanceof Error ? error.name : "unknown",
+    });
+  }
+}
+
+/**
+ * Account-fixation guard: a transfer link (even one with a valid code) can be
+ * made by someone else for THEIR account. If this browser is already signed in
+ * as a different user, ask before switching.
+ */
+function confirmSessionTarget(incoming: {
+  apiKey: string;
+  userId: string | number;
+  label: string;
+}): boolean {
+  const existing = currentSession();
+  const sameUser =
+    !!existing &&
+    (existing.apiKey === incoming.apiKey ||
+      (existing.user?.user_id != null && String(existing.user.user_id) === String(incoming.userId)));
+
+  if (sameUser) {
+    return true;
+  }
+  if (existing) {
+    return confirmAccountSwitch(
+      `You're signed in as ${accountLabel(existing.user)}. Switch to ${incoming.label}?`
+    );
+  }
+  return true;
+}
+
+function toStoredUser(
+  userData: UserData,
+  apiKey: string,
+  fallbackPrivyId: string
+): UserData {
+  return {
+    user_id: userData.user_id,
+    api_key: apiKey,
+    auth_method: userData.auth_method || "session_transfer",
+    privy_user_id: userData.privy_user_id || fallbackPrivyId,
+    display_name: userData.display_name || userData.email || "User",
+    email: userData.email || "",
+    credits: userData.credits ?? 0,
+    tier: userData.tier?.toLowerCase() as UserData["tier"],
+    tier_display_name: userData.tier_display_name,
+    subscription_status: userData.subscription_status,
+    subscription_end_date: userData.subscription_end_date,
+  };
+}
 
 // Cache for user data fetches to avoid duplicate requests within same session
 const userDataCache = new Map<string, { data: UserData; timestamp: number }>();
@@ -46,7 +145,7 @@ async function fetchUserDataOptimized(token: string): Promise<UserData | null> {
   let timeoutId: NodeJS.Timeout | undefined;
 
   try {
-    console.log("[SessionInit] Fetching user data from backend with token:", token.substring(0, 20) + "...");
+    console.log("[SessionInit] Fetching user data from backend");
 
     // Set timeout with controller abort
     timeoutId = setTimeout(() => {
@@ -145,6 +244,10 @@ export function SessionInitializer() {
     // Skip if already initialized to prevent double execution
     if (initializedRef.current) return;
 
+    // Drop any legacy credential params from the URL before anything else,
+    // including while we wait for Privy below.
+    stripLegacyTransferParams();
+
     // Only proceed if Privy is ready and we have an action to process
     // Don't mark as initialized if waiting for Privy, so we'll retry when Privy is ready
     try {
@@ -169,137 +272,85 @@ export function SessionInitializer() {
 
     async function initializeSession() {
       // Check for URL params from session transfer
-      const { token, userId, returnUrl } = getSessionTransferParams();
+      const { returnUrl: rawReturnUrl } = getSessionTransferParams();
+      const transferCode = getSessionTransferCode();
+      // Only same-origin relative paths; anything else is dropped (open-redirect guard)
+      const returnUrl = rawReturnUrl ? safeReturnUrl(rawReturnUrl, "") : "";
 
-      if (token && userId) {
-        console.log("[SessionInit] Session transfer params detected", {
-          hasReturnUrl: !!returnUrl,
-        });
-
-        // Store token for persistence
-        storeSessionTransferToken(token, userId);
-
-        // Clean up URL immediately to prevent browser history pollution
+      if (transferCode) {
+        // Strip the code from the URL/history before anything else
         try {
           cleanupSessionTransferParams();
         } catch (cleanupError) {
           console.warn("[SessionInit] Warning: Failed to cleanup session transfer params:", cleanupError);
-          // Continue anyway - session transfer can still proceed
+        }
+
+        const result = await redeemSessionTransferCode(transferCode);
+        if (result.status !== "ok") {
+          if (result.status === "unavailable") {
+            console.warn("[SessionInit] Transfer-code redeem unavailable; please sign in here");
+          } else {
+            console.warn("[SessionInit] Transfer code invalid or expired");
+          }
+          await refresh().catch((error) => {
+            console.error("[SessionInit] Error refreshing auth after failed code redeem:", error);
+          });
+          return;
+        }
+
+        const session = result.session;
+        const switchOk = confirmSessionTarget({
+          apiKey: session.api_key,
+          userId: session.user_id,
+          label: accountLabel(session),
+        });
+        if (!switchOk) {
+          console.log("[SessionInit] Account switch declined; keeping current session");
+          await refresh().catch((error) => {
+            console.error("[SessionInit] Error refreshing auth after declined switch:", error);
+          });
+          return;
         }
 
         try {
-          // Fetch user data with proper async/await flow
-          const userData = await fetchUserDataOptimized(token);
-
-          // Save API key to localStorage (must happen after userData fetch for proper deduplication)
-          saveApiKey(token);
-
-          if (userData) {
-            // Save complete user data to localStorage
-            const userDataToSave: UserData = {
-              user_id: userData.user_id,
-              api_key: token,
-              auth_method: userData.auth_method || "session_transfer",
-              privy_user_id: userData.privy_user_id || userId.toString(),
-              display_name: userData.display_name || userData.email || "User",
-              email: userData.email || "",
-              credits: userData.credits ?? 0,
-              tier: userData.tier?.toLowerCase() as UserData["tier"],
-              tier_display_name: userData.tier_display_name,
-              subscription_status: userData.subscription_status,
-              subscription_end_date: userData.subscription_end_date,
-            };
-
-            try {
-              saveUserData(userDataToSave);
-              setCachedUserData(token, userDataToSave);
-              console.log("[SessionInit] User data saved to localStorage");
-            } catch (saveError) {
-              console.error("[SessionInit] Failed to save user data to localStorage:", saveError);
-              // Continue anyway - API key is already saved, auth will sync
-            }
+          const userData = await fetchUserDataOptimized(session.api_key);
+          if (userData && String(userData.user_id) !== String(session.user_id)) {
+            console.error("[SessionInit] Redeemed key does not match its user; not persisting it");
+            await refresh().catch(() => undefined);
+            return;
           }
 
-          // Refresh auth context to update state from localStorage
-          // IMPORTANT: Wait for refresh to complete to ensure auth state is synced before page content loads
-          await refresh().catch((error) => {
-            console.error("[SessionInit] Error refreshing auth after user data fetch:", error);
-          });
+          saveApiKey(session.api_key);
+          const profile: UserData = userData ?? {
+            user_id: session.user_id,
+            api_key: session.api_key,
+            auth_method: (session.auth_method || "session_transfer") as UserData["auth_method"],
+            privy_user_id: session.privy_user_id || "",
+            display_name: session.display_name || session.email || "User",
+            email: session.email || "",
+            credits: 0,
+          };
+          try {
+            const stored = toStoredUser(profile, session.api_key, session.privy_user_id || "");
+            saveUserData(stored);
+            setCachedUserData(session.api_key, stored);
+          } catch (saveError) {
+            console.error("[SessionInit] Failed to save user data to localStorage:", saveError);
+          }
         } catch (error) {
-          console.error("[SessionInit] Error during session init:", error);
-          // Still trigger refresh even if something unexpected happens
-          // IMPORTANT: Wait for refresh to ensure auth state is properly updated
-          await refresh().catch((err) => {
-            console.error("[SessionInit] Error refreshing auth after error:", err);
-          });
+          console.error("[SessionInit] Error during code session init:", error);
         }
 
-        // Redirect to return URL if provided (after refresh completes)
+        await refresh().catch((error) => {
+          console.error("[SessionInit] Error refreshing auth after code redeem:", error);
+        });
         if (returnUrl) {
           router.push(returnUrl);
         }
-
         return;
       }
-
-      // Check for stored session transfer token (fallback)
-      // Only use if we don't already have a valid API key
-      const existingApiKey = localStorage.getItem("gatewayz_api_key");
-      const { token: storedToken, userId: storedUserId } =
-        getStoredSessionTransferToken();
-
-      if (storedToken && storedUserId && !existingApiKey) {
-        console.log("[SessionInit] Using stored session transfer token from sessionStorage");
-
-        try {
-          // Fetch user data with proper async/await flow
-          const userData = await fetchUserDataOptimized(storedToken);
-
-          // Restore API key from sessionStorage (must happen after userData fetch for proper deduplication)
-          saveApiKey(storedToken);
-
-          if (userData) {
-            // Save complete user data to localStorage
-            const userDataToSave: UserData = {
-              user_id: userData.user_id,
-              api_key: storedToken,
-              auth_method: userData.auth_method || "session_transfer",
-              privy_user_id: userData.privy_user_id || storedUserId.toString(),
-              display_name: userData.display_name || userData.email || "User",
-              email: userData.email || "",
-              credits: userData.credits ?? 0,
-              tier: userData.tier?.toLowerCase() as UserData["tier"],
-              tier_display_name: userData.tier_display_name,
-              subscription_status: userData.subscription_status,
-              subscription_end_date: userData.subscription_end_date,
-            };
-
-            try {
-              saveUserData(userDataToSave);
-              setCachedUserData(storedToken, userDataToSave);
-              console.log("[SessionInit] User data saved to localStorage (stored token)");
-            } catch (saveError) {
-              console.error("[SessionInit] Failed to save user data from stored token:", saveError);
-              // Continue anyway - API key is already saved, auth will sync
-            }
-          }
-
-          // Refresh auth context to update state from localStorage
-          // IMPORTANT: Wait for refresh to complete to ensure auth state is synced
-          await refresh().catch((error) => {
-            console.error("[SessionInit] Error refreshing auth after stored token fetch:", error);
-          });
-        } catch (error) {
-          console.error("[SessionInit] Error during stored token session init:", error);
-          // Still trigger refresh on error
-          // IMPORTANT: Wait for refresh to ensure auth state is properly updated
-          await refresh().catch((err) => {
-            console.error("[SessionInit] Error refreshing auth after stored token error:", err);
-          });
-        }
-
-        return;
-      }
+      // No code: nothing to transfer. A token the removed legacy path left in
+      // sessionStorage is never restored.
     }
 
     // Execute initialization and only mark as complete when done

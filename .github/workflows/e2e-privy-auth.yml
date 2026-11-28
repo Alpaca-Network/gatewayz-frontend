@@ -21,7 +21,7 @@ on:
 jobs:
   e2e-real-auth:
     name: E2E Tests with Real Privy Authentication
-    runs-on: blacksmith-4vcpu-ubuntu-2204
+    runs-on: ubuntu-22.04
     timeout-minutes: 30
 
     steps:
@@ -36,7 +36,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'pnpm'
 
       - name: Cache pnpm store
@@ -194,7 +194,7 @@ jobs:
 
   notify-on-failure:
     name: Notify on E2E Failure
-    runs-on: blacksmith-4vcpu-ubuntu-2204
+    runs-on: ubuntu-22.04
     needs: e2e-real-auth
     if: failure() && github.event_name == 'schedule'
 

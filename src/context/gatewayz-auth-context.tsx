@@ -19,18 +19,14 @@ import { getAdaptiveTimeout } from "@/lib/network-timeouts";
 import { retryFetch } from "@/lib/retry-utils";
 import { usePrivy, type User } from "@privy-io/react-auth";
 import { buildAuthRequestBody, getPrivyAccessTokenWithRetry } from "@/lib/auth/build-auth-request";
-import {
-  redirectToBetaWithSession,
-  getSessionTransferParams,
-  cleanupSessionTransferParams,
-  storeSessionTransferToken,
-  getStoredSessionTransferToken,
-} from "@/integrations/privy/auth-session-transfer";
 import { resetGuestMessageCount } from "@/lib/guest-chat";
 import { rateLimitedCaptureMessage } from "@/lib/global-error-handlers";
 import { trackSignupConversion } from "@/components/analytics/google-analytics";
 import { useQueryClient } from "@tanstack/react-query";
 import { clearSessionCacheOnLogout } from "@/lib/session-cache";
+import { useAuthStore } from "@/lib/store/auth-store";
+import { safeLocalStorageSet } from "@/lib/safe-storage";
+import { isMaskedApiKey } from "@/lib/api-key-display";
 
 type AuthStatus = "idle" | "unauthenticated" | "authenticating" | "authenticated" | "error";
 
@@ -83,14 +79,11 @@ interface GatewayzAuthContextValue {
   login: () => Promise<void> | void;
   logout: () => Promise<void> | void;
   refresh: (options?: { force?: boolean }) => Promise<void>;
-  redirectToBeta?: (returnUrl?: string) => void;
 }
 
 interface GatewayzAuthProviderProps {
   children: ReactNode;
   onAuthError?: (error: AuthError) => void;
-  enableBetaRedirect?: boolean;
-  betaDomain?: string;
 }
 
 export const GatewayzAuthContext = createContext<GatewayzAuthContextValue | undefined>(undefined);
@@ -106,8 +99,6 @@ const MIN_AUTH_SYNC_TIMEOUT_MS =
 export function GatewayzAuthProvider({
   children,
   onAuthError,
-  enableBetaRedirect = false,
-  betaDomain = 'https://beta.gatewayz.ai',
 }: GatewayzAuthProviderProps) {
   const {
     ready: privyReady,
@@ -155,7 +146,6 @@ export function GatewayzAuthProvider({
   const isLoggingOutRef = useRef(false);
   const upgradeAttemptedRef = useRef(false);
   const upgradePromiseRef = useRef<Promise<void> | null>(null);
-  const betaRedirectAttemptedRef = useRef(false);
   const authRetryCountRef = useRef(0);
   const authTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -267,6 +257,12 @@ export function GatewayzAuthProvider({
     setUserData(stored);
     if (key && stored) {
       setAuthStatus("authenticated", "from storage");
+      // Keep the chat's Zustand auth store in step with this context. The store only
+      // reads localStorage once at module load, and its event bridge (useAuthSync) is
+      // mounted only inside ChatLayout — so signing in anywhere else and then opening
+      // /chat left the chat thinking the user was a guest ("create an account" on send)
+      // while the header, which reads this context, showed their credits.
+      useAuthStore.getState().setAuth(key, stored);
     }
   }, [setAuthStatus]);
 
@@ -379,7 +375,10 @@ export function GatewayzAuthProvider({
             for (const key of keys) {
               if (
                 typeof key.api_key === "string" &&
-                !key.api_key.startsWith(TEMP_API_KEY_PREFIX)
+                !key.api_key.startsWith(TEMP_API_KEY_PREFIX) &&
+                // The key list is masked ("gw_live_...a1b2"); a masked value is
+                // not a usable key, so never store one as the session key.
+                !isMaskedApiKey(key.api_key)
               ) {
                 // Primary preference: live environment + primary key
                 if (key.environment_tag === "live" && key.is_primary) {
@@ -483,28 +482,6 @@ export function GatewayzAuthProvider({
     [updateStateFromStorage]
   );
 
-  const redirectToBetaIfEnabled = useCallback(
-    (returnUrl?: string) => {
-      if (!enableBetaRedirect || !apiKey || !userData) {
-        return;
-      }
-
-      if (betaRedirectAttemptedRef.current) {
-        return;
-      }
-
-      betaRedirectAttemptedRef.current = true;
-      console.log("[Auth] Redirecting to beta domain with session");
-
-      // Store token in sessionStorage before redirect
-      storeSessionTransferToken(apiKey, userData.user_id);
-
-      // Redirect to beta domain
-      redirectToBetaWithSession(apiKey, userData.user_id, betaDomain, returnUrl);
-    },
-    [enableBetaRedirect, apiKey, userData, betaDomain]
-  );
-
   const handleAuthSuccess = useCallback(
     (authData: AuthResponse, isNewUserExpected: boolean) => {
       console.log("[Auth] Processing auth success with data:", {
@@ -538,6 +515,13 @@ export function GatewayzAuthProvider({
       const savedUserData = getUserData();
       console.log("[Auth] Verified saved user data (API key masked in logs)");
 
+      // Returning accounts have already been onboarded. Onboarding progress lives only
+      // in localStorage (per browser, per domain), so without this every new browser
+      // or a beta.gatewayz.ai visit showed the onboarding steps again on sign-in.
+      if (authData.is_new_user === false) {
+        safeLocalStorageSet("gatewayz_onboarding_completed", "true");
+      }
+
       if (authData.is_new_user ?? isNewUserExpected) {
         console.log("[Auth] New user detected");
 
@@ -547,21 +531,15 @@ export function GatewayzAuthProvider({
         const performRedirect = () => {
           console.log("[Auth] Google Ads sign-up conversion tracked");
 
-          // If beta redirect is enabled, redirect there instead of onboarding
-          if (enableBetaRedirect) {
-            console.log("[Auth] Redirecting new user to beta domain");
-            redirectToBetaIfEnabled("/onboarding");
-          } else {
-            console.log("[Auth] Redirecting new user to onboarding");
-            // Redirect immediately - localStorage writes are synchronous
-            window.location.href = "/onboarding";
-          }
+          console.log("[Auth] Redirecting new user to onboarding");
+          // Redirect immediately - localStorage writes are synchronous
+          window.location.href = "/onboarding";
         };
 
         trackSignupConversion(performRedirect);
       }
     },
-    [updateStateFromStorage, enableBetaRedirect, redirectToBetaIfEnabled]
+    [updateStateFromStorage]
   );
 
   const handleAuthSuccessAsync = useCallback(
@@ -1577,18 +1555,15 @@ export function GatewayzAuthProvider({
       login,
       logout,
       refresh: (options) => syncWithBackend(options),
-      redirectToBeta: enableBetaRedirect ? redirectToBetaIfEnabled : undefined,
     }),
     [
       apiKey,
       authenticated,
       authTiming,
-      enableBetaRedirect,
       error,
       login,
       logout,
       privyReady,
-      redirectToBetaIfEnabled,
       status,
       syncWithBackend,
       user,
