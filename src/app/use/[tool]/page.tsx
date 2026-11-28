@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { AGENT_TOOLS, getAgentTool, getAgentToolSlugs } from '@/lib/agent-tools';
+import { canonicalUrl } from '@/lib/seo';
 import { SetupGuide } from './setup-guide';
 
 /**
@@ -26,7 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return { title: 'Tool not found | Gatewayz' };
   }
 
-  const url = `https://gatewayz.ai/use/${tool.slug}`;
+  const url = canonicalUrl(`/use/${tool.slug}`);
 
   return {
     title: `${tool.seo.title} | Gatewayz`,

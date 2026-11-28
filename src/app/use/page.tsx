@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 
 import { AGENT_TOOLS } from '@/lib/agent-tools';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Run your coding agent on Gatewayz | Gatewayz',
   description:
     'Setup guides for Claude Code, Cline, Aider, OpenCode and Continue. One key and one model-agnostic endpoint for every agent you run, prompt caching passed through.',
+  path: '/use',
   keywords: [
     'coding agent api',
     'claude code',
@@ -16,8 +18,7 @@ export const metadata: Metadata = {
     'continue dev',
     'llm api for coding agents',
   ],
-  alternates: { canonical: 'https://gatewayz.ai/use' },
-};
+});
 
 export default function UseIndexPage() {
   return (

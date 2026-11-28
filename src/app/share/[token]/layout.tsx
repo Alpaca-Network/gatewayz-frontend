@@ -1,4 +1,9 @@
+import type { Metadata } from 'next';
 import { ReactNode } from 'react';
+import { privatePageMetadata } from '@/lib/seo';
+
+// Per-user shared chats: never index them.
+export const metadata: Metadata = privatePageMetadata('Shared chat | Gatewayz');
 
 /**
  * Static generation params for desktop static export.
