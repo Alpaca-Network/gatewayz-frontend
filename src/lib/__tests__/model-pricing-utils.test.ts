@@ -2,8 +2,8 @@ import {
   getSourceGateway,
   isFreeModel,
   getModelPricingCategory,
-  isPerMillionPricingGateway,
-  isPerBillionPricingGateway,
+  inferPricingUnit,
+  PER_TOKEN_PRICE_CEILING,
   formatPricingForDisplay,
   getNormalizedPerTokenPrice,
   ModelPricingInfo,
@@ -254,53 +254,66 @@ describe('model-pricing-utils', () => {
     });
   });
 
-  describe('isPerMillionPricingGateway', () => {
-    it('should return true for gateways that report pricing per-million-tokens', () => {
-      const perMillionGateways = [
-        'onerouter', 'groq', 'deepinfra', 'featherless',
-        'chutes', 'together', 'near', 'fireworks', 'cerebras', 'novita',
-        'nebius', 'xai', 'google', 'google-vertex', 'helicone',
-        'vercel-ai-gateway', 'alibaba', 'alibaba-cloud', 'clarifai',
-        'simplismart', 'akash', 'cloudflare-workers-ai', 'alpaca-network',
-        'alpaca', 'aimo', 'fal', 'canopywave', 'sybil', 'anannas',
-        'morpheus', 'nosana',
-      ];
-
-      perMillionGateways.forEach((gateway) => {
-        expect(isPerMillionPricingGateway(gateway)).toBe(true);
+  describe('inferPricingUnit', () => {
+    it('treats every realistic per-token price as per-token', () => {
+      // $0.01/MTok up to $999/MTok expressed per token
+      [1e-8, 3.7e-8, 1.5e-7, 0.0000025, 0.00005, 0.0006, 0.000999].forEach((price) => {
+        expect(inferPricingUnit(price)).toBe('per-token');
       });
     });
 
-    it('should return false for gateways that report pricing per-token (default path)', () => {
-      // openrouter, openai, anthropic, and similar gateways return per-token
-      // pricing and are deliberately NOT in PER_MILLION_PRICING_GATEWAYS — the
-      // default per-token path (x 1,000,000) handles them.
-      const perTokenGateways = [
-        'openai', 'anthropic', 'openrouter', 'aihubmix', 'modelz',
-        'huggingface', 'cohere', 'zai',
-      ];
-
-      perTokenGateways.forEach((gateway) => {
-        expect(isPerMillionPricingGateway(gateway)).toBe(false);
+    it('treats values impossible as per-token prices as per-million', () => {
+      // >= $1,000/MTok if read per token, so they can only be per-million values
+      [PER_TOKEN_PRICE_CEILING, 0.05, 0.15, 2, 15, 200].forEach((price) => {
+        expect(inferPricingUnit(price)).toBe('per-million');
       });
     });
 
-    it('should return false for unknown gateways', () => {
-      expect(isPerMillionPricingGateway('unknown-gateway')).toBe(false);
+    it('treats zero as per-token (free)', () => {
+      expect(inferPricingUnit(0)).toBe('per-token');
     });
   });
 
-  describe('isPerBillionPricingGateway', () => {
-    it('should return false for all known gateways', () => {
-      // Backend normalizes ALL gateway pricing to per-token or per-million
-      // before returning to the frontend — no gateway needs per-billion handling.
-      const allGateways = [
-        'openrouter', 'onerouter', 'groq', 'deepinfra',
-        'openai', 'anthropic', 'huggingface',
-      ];
+  describe('per-provider formats returned by GET /v1/models', () => {
+    // Raw prompt/completion values in the shape the backend catalog returns
+    // them (strings, often in scientific notation). The backend normalizes
+    // every gateway to USD per token, including DeepInfra, Groq and xAI, which
+    // used to be wrongly treated as per-million and displayed as $0.00.
+    const cases: Array<{ gateway: string; prompt: string; completion: string; promptPerM: string; completionPerM: string }> = [
+      // raw $/MTok × 1.25 markup
+      { gateway: 'deepinfra', prompt: '2E-7', completion: '4E-7', promptPerM: '0.25', completionPerM: '0.50' },
+      { gateway: 'deepinfra', prompt: '0.00000165', completion: '0.0000049510000000000005', promptPerM: '2.06', completionPerM: '6.19' },
+      { gateway: 'deepinfra', prompt: '3.7E-8', completion: '1.7E-7', promptPerM: '0.05', completionPerM: '0.21' },
+      { gateway: 'groq', prompt: '1.5E-7', completion: '6E-7', promptPerM: '0.19', completionPerM: '0.75' },
+      { gateway: 'groq', prompt: '7.5E-8', completion: '3E-7', promptPerM: '0.09', completionPerM: '0.38' },
+      { gateway: 'xai', prompt: '0.000005', completion: '0.000015', promptPerM: '6.25', completionPerM: '18.75' },
+      { gateway: 'openai', prompt: '0.0000025', completion: '0.00001', promptPerM: '3.13', completionPerM: '12.50' },
+      { gateway: 'openai', prompt: '5E-8', completion: '4E-7', promptPerM: '0.06', completionPerM: '0.50' },
+      { gateway: 'anthropic', prompt: '0.000003', completion: '0.000015', promptPerM: '3.75', completionPerM: '18.75' },
+      { gateway: 'anthropic', prompt: '0.000001', completion: '0.000005', promptPerM: '1.25', completionPerM: '6.25' },
+      { gateway: 'moonshot', prompt: '6.46E-7', completion: '0.00000272', promptPerM: '0.81', completionPerM: '3.40' },
+      { gateway: 'openrouter', prompt: '0.00000015', completion: '0.0000006', promptPerM: '0.19', completionPerM: '0.75' },
+    ];
 
-      allGateways.forEach((gateway) => {
-        expect(isPerBillionPricingGateway(gateway)).toBe(false);
+    it.each(cases)('$gateway $prompt / $completion displays $promptPerM / $completionPerM per million', ({ gateway, prompt, completion, promptPerM, completionPerM }) => {
+      expect(formatPricingForDisplay(prompt, gateway)).toBe(promptPerM);
+      expect(formatPricingForDisplay(completion, gateway)).toBe(completionPerM);
+    });
+
+    it('never shows a paid DeepInfra, Groq or xAI model as $0.00', () => {
+      cases
+        .filter(({ gateway }) => ['deepinfra', 'groq', 'xai'].includes(gateway))
+        .forEach(({ gateway, prompt, completion }) => {
+          expect(parseFloat(formatPricingForDisplay(prompt, gateway)!)).toBeGreaterThan(0);
+          expect(parseFloat(formatPricingForDisplay(completion, gateway)!)).toBeGreaterThan(0);
+          expect(getNormalizedPerTokenPrice(prompt, gateway)).toBeGreaterThan(0);
+        });
+    });
+
+    it('does not depend on the gateway name', () => {
+      ['deepinfra', 'groq', 'xai', 'openai', 'some-new-gateway', ''].forEach((gateway) => {
+        expect(formatPricingForDisplay('0.0000025', gateway)).toBe('3.13');
+        expect(formatPricingForDisplay('2.5', gateway)).toBe('3.13');
       });
     });
   });
@@ -328,7 +341,7 @@ describe('model-pricing-utils', () => {
       expect(formatPricingForDisplay('0.000015', 'anthropic')).toBe('18.75');
     });
 
-    it('should display per-million gateway pricing as-is, still with markup applied', () => {
+    it('should display per-million values (un-normalized sources) as-is, still with markup applied', () => {
       // Groq: $0.05/MTok raw -> $0.0625/MTok after markup (displays as 0.06)
       expect(formatPricingForDisplay('0.05', 'groq')).toBe('0.06');
 

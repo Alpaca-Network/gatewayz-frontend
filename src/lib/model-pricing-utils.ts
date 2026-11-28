@@ -6,20 +6,17 @@
  * The `is_free` field from the backend is NOT used for determining free status.
  *
  * Pricing Unit Normalization:
- * Different gateways return pricing in different units:
- * - OpenRouter, DeepInfra: per-token (e.g., 0.00000015 = $0.00000015/token)
- * - Together, Fireworks, xAI, etc.: per-million-tokens (e.g., 0.15 = $0.15/MTok)
- * - Groq, Cerebras: per-kilo-tokens (e.g., 0.00059 = $0.59/MTok)
- * - AiHubMix: per-billion-tokens (e.g., 150.0 = $0.15/MTok)
+ * The backend catalog (`GET /v1/models`) normalizes every gateway's pricing to
+ * USD per token (e.g. 0.00000015 = $0.15 per million tokens) before returning
+ * it. The frontend therefore does NOT keep a per-gateway list of units: a stale
+ * list is how DeepInfra, Groq and xAI prices ended up displayed as $0.00.
  *
- * The formatPricingForDisplay function normalizes all pricing to per-million-tokens for display.
- *
- * Pricing Unit Mismatch Detection:
- * When a gateway returns pricing in an unexpected format, we detect this using heuristics:
- * 1. If calculated per-million price exceeds a reasonable threshold (e.g., $1000/MTok),
- *    the gateway likely returns per-million instead of per-token
- * 2. We auto-correct by dividing by the appropriate factor
- * 3. Final prices are capped at MAX_PRICE_PER_MILLION ($100/MTok) as a safety net
+ * Instead the unit is inferred from the value itself (see inferPricingUnit):
+ * no real model costs $1,000+ per million tokens, so a per-token price is
+ * always below PER_TOKEN_PRICE_CEILING (0.001). A value at or above that can
+ * only be a per-million-tokens price from an un-normalized source, and is
+ * treated as such. Final prices are capped at MAX_PRICE_PER_MILLION as a
+ * safety net.
  *
  * This approach prevents order-of-magnitude errors from reaching users while
  * allowing the system to gracefully handle unknown gateways.
@@ -46,17 +43,7 @@ export const PRICING_MARKUP: number = (() => {
 })();
 
 /**
- * Threshold for detecting pricing unit mismatches.
- * If calculated per-million price exceeds this, we assume the gateway
- * returns per-million (not per-token) and auto-correct.
- *
- * Set to $1000/MTok - no legitimate model costs more than this per million tokens.
- * GPT-4o is ~$15/MTok, Claude 3.5 Opus is ~$75/MTok, so $1000 provides headroom.
- */
-const PRICE_MISMATCH_THRESHOLD = 1000;
-
-/**
- * Track gateways that have been warned about pricing mismatches.
+ * Track gateways that have been warned about per-million (un-normalized) prices.
  * Prevents flooding logs with repeated warnings for the same gateway.
  */
 const warnedGateways = new Set<string>();
@@ -73,98 +60,25 @@ export interface ModelPricingInfo {
 }
 
 /**
- * Gateways that return pricing in per-million-tokens format (not per-token).
- * These gateways should NOT have their pricing multiplied by 1,000,000.
- *
- * How to identify if a gateway uses per-million pricing:
- * - If a model like GPT-4o-mini shows $0.15 in the API response, it's per-million
- * - If it shows $0.00000015, it's per-token
- *
- * Known per-million gateways (from manual_pricing.json and API responses):
- * - onerouter: Returns prices like 0.15 for $0.15/MTok
- * - google/google-vertex: Returns prices like 0.075 for $0.075/MTok
- * - helicone: Returns prices like 0.15 for $0.15/MTok
- * - vercel-ai-gateway: Returns prices like 0.15 for $0.15/MTok
- * - featherless: Returns prices like 0.35 for $0.35/MTok
- * - chutes: Returns prices like 0.02 for $0.02/MTok
- * - together: Returns prices like 0.20 for $0.20/MTok
- * - near: Returns prices like 1.00 for $1.00/MTok
- * - fireworks: Returns prices like 0.20 for $0.20/MTok
- * - novita: Returns prices like 0.12 for $0.12/MTok
- * - nebius: Returns prices like 0.20 for $0.20/MTok
- * - xai: Returns prices like 2.00 for $2.00/MTok
- * - alibaba/alibaba-cloud: Returns prices like 0.005 for $0.005/MTok
- * - clarifai: Returns prices like 3.00 for $3.00/MTok
- * - simplismart: Returns prices like 0.74 for $0.74/MTok
- * - akash: Returns prices like 0.13 for $0.13/MTok
- * - cloudflare-workers-ai: Returns prices like 0.66 for $0.66/MTok
- * - alpaca-network: Returns prices like 0.27 for $0.27/MTok
- *
- * NOTE: openrouter, openai, anthropic and similar gateways return pricing in per-TOKEN format
- * (e.g. 2.5e-06 for $2.50/MTok). Do NOT add them to this list — the default per-token path
- * (× 1,000,000) handles them correctly.
+ * A per-token price at or above this value would mean $1,000+ per million
+ * tokens, which no real model costs. Values at or above it are therefore
+ * per-million-tokens prices (un-normalized source), values below it are
+ * per-token prices (the backend's normalized format).
  */
-const PER_MILLION_PRICING_GATEWAYS: string[] = [
-  'onerouter',
-  'google',
-  'google-vertex',
-  'helicone',
-  'vercel-ai-gateway',
-  'deepinfra',
-  'featherless',
-  'chutes',
-  'together',
-  'near',
-  'fireworks',
-  'groq',
-  'cerebras',
-  'novita',
-  'nebius',
-  'xai',
-  'alibaba',
-  'alibaba-cloud',
-  'clarifai',
-  'simplismart',
-  'akash',
-  'cloudflare-workers-ai',
-  'alpaca-network',
-  'alpaca',
-  'aimo',
-  'fal',
-  'canopywave',
-  'sybil',
-  'anannas',
-  'morpheus',
-  'nosana',
-];
+export const PER_TOKEN_PRICE_CEILING = 0.001;
 
-// Backend normalizes ALL gateway pricing to per-token format before returning to the frontend.
-// No gateways need special per-kilo handling — this list must remain empty.
-const PER_KILO_PRICING_GATEWAYS: string[] = [];
-
-// Backend normalizes ALL gateway pricing to per-token format before returning to the frontend.
-// No gateways need special per-billion handling — this list must remain empty.
-const PER_BILLION_PRICING_GATEWAYS: string[] = [];
+export type PricingUnit = 'per-token' | 'per-million';
 
 /**
- * Check if a gateway returns pricing in per-million format.
+ * Infer the unit of a raw price value from the API.
+ *
+ * The backend returns per-token prices for every gateway, so this is
+ * 'per-token' for all normalized data. It only returns 'per-million' for a value
+ * that is impossible as a per-token price (>= PER_TOKEN_PRICE_CEILING), which
+ * protects the display if an un-normalized per-million price ever slips through.
  */
-export function isPerMillionPricingGateway(gateway: string): boolean {
-  return PER_MILLION_PRICING_GATEWAYS.includes(gateway.toLowerCase());
-}
-
-/**
- * Check if a gateway returns pricing in per-kilo format.
- */
-export function isPerKiloPricingGateway(gateway: string): boolean {
-  return PER_KILO_PRICING_GATEWAYS.includes(gateway.toLowerCase());
-}
-
-/**
- * Check if a gateway returns pricing in per-billion format.
- */
-export function isPerBillionPricingGateway(gateway: string): boolean {
-  return PER_BILLION_PRICING_GATEWAYS.includes(gateway.toLowerCase());
+export function inferPricingUnit(price: number): PricingUnit {
+  return Math.abs(price) >= PER_TOKEN_PRICE_CEILING ? 'per-million' : 'per-token';
 }
 
 /**
@@ -211,36 +125,30 @@ export function getModelPricingCategory(model: ModelPricingInfo): 'Free' | 'Paid
 }
 
 /**
- * Normalize price to per-million-tokens format with automatic mismatch detection.
+ * Normalize a raw API price to USD per million tokens, with markup and cap.
  *
- * This is the core normalization logic used by both formatPricingForDisplay
- * and getNormalizedPerTokenPrice to ensure consistent behavior.
+ * Shared by formatPricingForDisplay and getNormalizedPerTokenPrice so display,
+ * filtering and sorting always agree.
  *
- * Detection Logic:
- * 1. Apply known gateway format (per-token, per-million, per-billion)
- * 2. If result exceeds PRICE_MISMATCH_THRESHOLD ($1000/MTok), assume the gateway
- *    returns per-million instead of per-token and auto-correct
- * 3. Cap final result at MAX_PRICE_PER_MILLION ($100/MTok)
+ * 1. Infer the unit from the value (inferPricingUnit), not from the gateway.
+ * 2. Apply the platform markup (PRICING_MARKUP).
+ * 3. Cap at MAX_PRICE_PER_MILLION.
  *
  * @param numPrice - Numeric price value from the API
- * @param sourceGateway - Gateway the model comes from
- * @returns Normalized price in per-million-tokens format, capped at $100
+ * @param sourceGateway - Gateway the model comes from (only used for logging)
+ * @returns Price per million tokens, capped at MAX_PRICE_PER_MILLION
  */
 function normalizeToPerMillion(numPrice: number, sourceGateway: string): number {
-  let perMillionPrice: number;
+  const unit = inferPricingUnit(numPrice);
+  let perMillionPrice = unit === 'per-million' ? numPrice : numPrice * 1_000_000;
 
-  if (isPerMillionPricingGateway(sourceGateway)) {
-    // Already in per-million format, display as-is
-    perMillionPrice = numPrice;
-  } else if (isPerKiloPricingGateway(sourceGateway)) {
-    // Per-kilo format: multiply by 1,000 to get per-million
-    perMillionPrice = numPrice * 1000;
-  } else if (isPerBillionPricingGateway(sourceGateway)) {
-    // Per-billion format: divide by 1,000 to get per-million
-    perMillionPrice = numPrice / 1000;
-  } else {
-    // Assume per-token format: multiply by 1,000,000 to get per-million
-    perMillionPrice = numPrice * 1000000;
+  if (unit === 'per-million' && !warnedGateways.has(sourceGateway) && typeof console !== 'undefined') {
+    // The backend contract is per-token for every gateway; flag the outlier once per gateway.
+    warnedGateways.add(sourceGateway);
+    console.warn(
+      `[model-pricing-utils] Price ${numPrice} from gateway "${sourceGateway || 'unknown'}" ` +
+      `looks like a per-million-tokens value (expected per-token); displaying it as per-million.`
+    );
   }
 
   // Apply platform markup so displayed prices match what users are actually charged.
@@ -248,20 +156,6 @@ function normalizeToPerMillion(numPrice: number, sourceGateway: string): number 
   // the same multiplied value. Free models (price === 0) are unaffected.
   if (perMillionPrice > 0) {
     perMillionPrice *= PRICING_MARKUP;
-  }
-
-  // Detect pricing unit mismatch: if price is unrealistically high,
-  // the gateway likely returns per-million (not per-token)
-  if (perMillionPrice > PRICE_MISMATCH_THRESHOLD) {
-    // Log warning once per gateway to help identify gateways needing registration
-    if (!warnedGateways.has(sourceGateway) && typeof console !== 'undefined') {
-      warnedGateways.add(sourceGateway);
-      console.warn(
-        `[model-pricing-utils] Detected pricing unit mismatch for gateway "${sourceGateway}". ` +
-        `Price ${numPrice} converted to $${perMillionPrice.toFixed(2)}/MTok which exceeds threshold. ` +
-        `Consider adding "${sourceGateway}" to PER_MILLION_PRICING_GATEWAYS if it returns per-million prices.`
-      );
-    }
   }
 
   // Cap price at MAX_PRICE_PER_MILLION as a safety net
@@ -275,18 +169,11 @@ function normalizeToPerMillion(numPrice: number, sourceGateway: string): number 
 /**
  * Convert pricing to per-million-tokens format for display.
  *
- * Gateway pricing formats:
- * - Most gateways (OpenRouter, Groq, etc.): per-token (e.g., 0.00000015)
- *   → multiply by 1,000,000 to get per-million
- * - Per-million gateways (onerouter): per-million (e.g., 0.15)
- *   → display as-is
- * - Per-billion gateways (aihubmix): per-billion (e.g., 150.0)
- *   → divide by 1,000 to get per-million
- *
- * Automatic Mismatch Detection:
- * If the calculated price exceeds $1000/MTok, we assume the gateway returns
- * per-million instead of per-token and log a warning. Final prices are
- * always capped at MAX_PRICE_PER_MILLION ($100/MTok) as a safety net.
+ * The backend returns per-token prices (e.g. 0.00000015) for every gateway;
+ * they are multiplied by 1,000,000. A value that can only be per-million
+ * (>= PER_TOKEN_PRICE_CEILING) is shown as-is. See inferPricingUnit.
+ * The platform markup is applied and the result is capped at
+ * MAX_PRICE_PER_MILLION ($100/MTok).
  *
  * @param price - Price string from the API
  * @param sourceGateway - Gateway the model comes from

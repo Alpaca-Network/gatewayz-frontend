@@ -710,8 +710,8 @@ describe('ModelsClient - Filtering Logic', () => {
     });
 
     it('should format pricing correctly for OneRouter (per-million format)', () => {
-      // Unlike OpenRouter, OneRouter is in PER_MILLION_PRICING_GATEWAYS —
-      // it reports pricing already in per-million-tokens format, so it is
+      // 0.15 is impossible as a per-token price, so it is inferred to be
+      // an already-per-million value, so it is
       // NOT multiplied by 1,000,000. Markup still applies.
       const promptPrice = '0.15'; // $0.15/M raw -> $0.1875/M after markup
       const formatted = formatPricingForDisplay(promptPrice, 'onerouter');

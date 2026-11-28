@@ -45,8 +45,8 @@ describe('ModelsClient Multi-Provider - Pricing Normalization', () => {
     it('should display correct pricing for OneRouter models (per-million format)', () => {
       const model = mockModel({
         id: 'openai/gpt-4o-mini',
-        // OneRouter is in PER_MILLION_PRICING_GATEWAYS — reports pricing
-        // already per-million-tokens, unlike OpenRouter's per-token format.
+        // 0.15 is impossible as a per-token price, so it is read as an
+        // already-per-million value (un-normalized source).
         pricing: { prompt: '0.15', completion: '0.60' },
         source_gateway: 'onerouter',
       });

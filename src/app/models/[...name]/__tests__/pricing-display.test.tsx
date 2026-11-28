@@ -22,8 +22,8 @@ describe('Model Detail Page - Pricing Display', () => {
     });
 
     it('should format OneRouter per-million pricing for display', () => {
-      // OneRouter is in PER_MILLION_PRICING_GATEWAYS — it reports pricing
-      // already per-million-tokens (NOT per-token like OpenRouter).
+      // 0.15 is impossible as a per-token price, so it is inferred to be
+      // an already-per-million value (NOT per-token like OpenRouter).
       const price = '0.15'; // $0.15/M raw -> $0.1875/M after markup
       const gateway = 'onerouter';
 
