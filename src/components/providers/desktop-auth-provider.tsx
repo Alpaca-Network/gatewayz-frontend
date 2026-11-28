@@ -145,20 +145,24 @@ export function DesktopAuthProvider({ children, storageStatus }: DesktopAuthProv
         // The deep link handler will receive the callback
         console.info("[Auth] Desktop: Opening external browser for login");
         if (typeof window !== "undefined") {
+          // One-time state, echoed back in the gatewayz://auth/callback deep
+          // link and checked in DesktopProvider before any key is saved.
+          const { createDesktopAuthState, buildDesktopLoginUrl } = await import("@/lib/desktop/auth-state");
+          const loginUrl = buildDesktopLoginUrl(createDesktopAuthState());
           if ("__TAURI__" in window) {
             // Use Tauri shell API to open external browser
             try {
               const { open } = await import("@tauri-apps/plugin-shell");
-              await open("https://beta.gatewayz.ai/login?desktop=true");
+              await open(loginUrl);
             } catch (err) {
               console.error("[Auth] Desktop: Failed to open browser via Tauri shell", err);
               // Fallback to window.open
-              window.open("https://beta.gatewayz.ai/login?desktop=true", "_blank");
+              window.open(loginUrl, "_blank");
             }
           } else {
             // Fallback for when __TAURI__ isn't available yet
             console.info("[Auth] Desktop: __TAURI__ not available, using window.open fallback");
-            window.open("https://beta.gatewayz.ai/login?desktop=true", "_blank");
+            window.open(loginUrl, "_blank");
           }
         }
       },

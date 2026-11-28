@@ -319,6 +319,12 @@ describe('WebOnly', () => {
 
 describe('Auth Callback Handler', () => {
   let capturedAuthCallback: ((query: string) => Promise<void>) | null = null;
+  // The handler only accepts a callback carrying the one-time state that
+  // login() stored; this stores one and appends it to the query.
+  const withState = (query: string) => {
+    const { createDesktopAuthState } = jest.requireActual('@/lib/desktop/auth-state');
+    return `${query}&state=${createDesktopAuthState()}`;
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -326,6 +332,7 @@ describe('Auth Callback Handler', () => {
     mockGetApiKey.mockReturnValue('test-token');
     // Clear sessionStorage
     window.sessionStorage.clear();
+    window.localStorage.removeItem('gatewayz_desktop_auth_state');
     // Capture the auth callback
     mockUseAuthCallback.mockImplementation((cb) => {
       capturedAuthCallback = cb;
@@ -368,7 +375,7 @@ describe('Auth Callback Handler', () => {
     );
 
     // Invoke the auth callback with valid parameters
-    const query = 'token=test-token-12345678&user_id=123&privy_user_id=privy123&email=test@example.com';
+    const query = withState('token=test-token-12345678&user_id=123&privy_user_id=privy123&email=test@example.com');
     await act(async () => {
       await capturedAuthCallback!(query);
     });
@@ -451,7 +458,7 @@ describe('Auth Callback Handler', () => {
       </DesktopProvider>
     );
 
-    const query = 'token=test-token-12345678&user_id=123';
+    const query = withState('token=test-token-12345678&user_id=123');
     await act(async () => {
       await capturedAuthCallback!(query);
     });
@@ -481,7 +488,7 @@ describe('Auth Callback Handler', () => {
     );
 
     const token = 'test-token-error';
-    const query = `token=${token}&user_id=123`;
+    const query = withState(`token=${token}&user_id=123`);
     const processedKey = `desktop_auth_processed_${token.slice(0, 16)}`;
 
     await act(async () => {
@@ -506,5 +513,80 @@ describe('Auth Callback Handler', () => {
     // After setting, should be retrievable
     window.sessionStorage.setItem(processedKey, 'true');
     expect(window.sessionStorage.getItem(processedKey)).toBe('true');
+  });
+
+  describe('state check', () => {
+    const render$ = () =>
+      render(
+        <DesktopProvider>
+          <div>Test Content</div>
+        </DesktopProvider>
+      );
+
+    it('rejects a callback with no state', async () => {
+      jest.useRealTimers();
+      const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      render$();
+      const { createDesktopAuthState } = jest.requireActual('@/lib/desktop/auth-state');
+      createDesktopAuthState();
+
+      await act(async () => {
+        await capturedAuthCallback!('token=attacker-token-123456&user_id=999');
+      });
+
+      expect(mockSaveApiKey).not.toHaveBeenCalled();
+      expect(mockPush).not.toHaveBeenCalled();
+      expect(consoleSpy).toHaveBeenCalledWith(
+        '[Desktop Auth] Rejected auth callback: missing, expired or unknown state'
+      );
+      consoleSpy.mockRestore();
+    });
+
+    it('rejects a callback whose state does not match the pending login', async () => {
+      jest.useRealTimers();
+      const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      render$();
+      const { createDesktopAuthState } = jest.requireActual('@/lib/desktop/auth-state');
+      createDesktopAuthState();
+
+      await act(async () => {
+        await capturedAuthCallback!(`token=attacker-token-123456&user_id=999&state=${'B'.repeat(43)}`);
+      });
+
+      expect(mockSaveApiKey).not.toHaveBeenCalled();
+      consoleSpy.mockRestore();
+    });
+
+    it('rejects a callback when no login is pending', async () => {
+      jest.useRealTimers();
+      const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      render$();
+
+      await act(async () => {
+        await capturedAuthCallback!(`token=attacker-token-123456&user_id=999&state=${'C'.repeat(43)}`);
+      });
+
+      expect(mockSaveApiKey).not.toHaveBeenCalled();
+      consoleSpy.mockRestore();
+    });
+
+    it('accepts a state only once', async () => {
+      jest.useRealTimers();
+      const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      render$();
+      const { createDesktopAuthState } = jest.requireActual('@/lib/desktop/auth-state');
+      const state = createDesktopAuthState();
+
+      await act(async () => {
+        await capturedAuthCallback!(`token=first-token-1234567890&user_id=1&state=${state}`);
+      });
+      await act(async () => {
+        await capturedAuthCallback!(`token=second-token-123456789&user_id=2&state=${state}`);
+      });
+
+      expect(mockSaveApiKey).toHaveBeenCalledTimes(1);
+      expect(mockSaveApiKey).toHaveBeenCalledWith('first-token-1234567890');
+      consoleSpy.mockRestore();
+    });
   });
 });

@@ -77,7 +77,7 @@ export function DesktopProvider({ children }: DesktopProviderProps) {
   });
 
   // Handle OAuth callbacks from deep links
-  // The callback URL format is: gatewayz://auth/callback?token=xxx&user_id=xxx&privy_user_id=xxx&email=xxx
+  // The callback URL format is: gatewayz://auth/callback?token=xxx&user_id=xxx&privy_user_id=xxx&email=xxx&state=xxx
   // Note: The Rust backend may emit multiple events with retry logic for reliability,
   // so we track processed tokens to prevent duplicate handling
   useAuthCallback(async (query) => {
@@ -103,6 +103,17 @@ export function DesktopProvider({ children }: DesktopProviderProps) {
       const processedKey = `desktop_auth_processed_${token.slice(0, 16)}`;
       if (typeof window !== "undefined" && window.sessionStorage.getItem(processedKey)) {
         console.log("[Desktop Auth] Ignoring duplicate auth callback");
+        return;
+      }
+
+      // Accept only a callback for a login this app started: the `state`
+      // must match the one-time value stored when login() opened the
+      // browser (src/lib/desktop/auth-state.ts). Without this, any page or
+      // app that opens gatewayz://auth/callback could sign the desktop app
+      // into a different account.
+      const { consumeDesktopAuthState } = await import("@/lib/desktop/auth-state");
+      if (!consumeDesktopAuthState(params.get("state"))) {
+        console.error("[Desktop Auth] Rejected auth callback: missing, expired or unknown state");
         return;
       }
 
