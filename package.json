@@ -107,7 +107,7 @@
     "@vercel/analytics": "^1.5.0",
     "@vercel/speed-insights": "^1.2.0",
     "ai": "^5.0.105",
-    "braintrust": "^0.4.8",
+    "braintrust": "^3.44.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.0.0",
@@ -178,8 +178,7 @@
     ],
     "overrides": {
       "protobufjs@>=7.0.0 <7.5.5": "^7.5.5",
-      "proxy-addr@>=1.1.0 <2.0.8": "^2.0.8",
-      "simple-git@>=3.15.0 <3.33.0": "3.33.0"
+      "proxy-addr@>=1.1.0 <2.0.8": "^2.0.8"
     }
   }
 }
