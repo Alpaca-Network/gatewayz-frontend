@@ -7,6 +7,10 @@ describe('safeReturnUrl', () => {
     '/chat?model=openai%2Fgpt-4o',
     '/models/openai/gpt-4o#pricing',
     '/settings/keys?tab=api&ref=abc',
+    '/chat?q=50%25',
+    '/chat?q=100%',
+    '/models?q=caf%C3%A9',
+    '/chat?model=openai%252Fgpt-4o',
   ])('allows same-origin relative path %s', (value) => {
     expect(safeReturnUrl(value)).toBe(value);
   });
@@ -27,6 +31,22 @@ describe('safeReturnUrl', () => {
     ['DEL char', '/chat\u007F'],
     ['space', '/ /evil.com'],
     ['empty', ''],
+    ['encoded protocol-relative', '/%2F%2Fevil.com'],
+    ['encoded protocol-relative (lowercase)', '/%2f%2fevil.com'],
+    ['encoded second slash', '/%2Fevil.com'],
+    ['double-encoded protocol-relative', '/%252F%252Fevil.com'],
+    ['triple-encoded protocol-relative', '/%25252F%25252Fevil.com'],
+    ['encoded backslash', '/%5Cevil.com'],
+    ['encoded backslash (lowercase)', '/%5cevil.com'],
+    ['double-encoded backslash', '/%255Cevil.com'],
+    ['encoded tab smuggling', '/%09/evil.com'],
+    ['encoded newline smuggling', '/%0A/evil.com'],
+    ['encoded null byte', '/chat%00'],
+    ['encoded space', '/%20/evil.com'],
+    ['encoded backslash with malformed tail', '/%5Cevil.com%'],
+    ['encoded leading slash scheme', '%2F%2Fevil.com'],
+    ['encoded scheme', 'https%3A%2F%2Fevil.com'],
+    ['encoded javascript scheme', 'javascript%3Aalert(1)'],
   ])('rejects %s', (_label, value) => {
     expect(safeReturnUrl(value)).toBe('/');
   });
