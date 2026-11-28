@@ -6,7 +6,9 @@
  * available. For server mode (web), all models are accessible via ISR.
  */
 
+import type { Metadata } from 'next';
 import { ReactNode } from 'react';
+import { pageMetadata } from '@/lib/seo';
 import { generateStaticParamsForModels } from './utils';
 
 /**
@@ -45,6 +47,43 @@ export const revalidate = 3600; // 1 hour in seconds
  *
  * No explicit export needed - Next.js handles this based on output mode
  */
+
+function safeDecode(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+/**
+ * Per-model title, description and canonical. Built from the URL alone (the
+ * same developer/model split the page uses) so metadata never waits on the
+ * catalog. The developer segment is lowercased, matching how the page resolves
+ * it, so case variants share one canonical.
+ */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ name: string[] }>;
+}): Promise<Metadata> {
+  const { name } = await params;
+  const parts = (Array.isArray(name) ? name : [name]).filter(Boolean).map(safeDecode);
+
+  if (parts.length < 2) {
+    return { title: 'Model not found | Gatewayz', robots: { index: false, follow: true } };
+  }
+
+  const developer = parts[0].toLowerCase();
+  const modelId = [developer, ...parts.slice(1)].join('/');
+  const path = `/models/${[developer, ...parts.slice(1)].map(encodeURIComponent).join('/')}`;
+
+  return pageMetadata({
+    title: `${modelId}: pricing, context and API | Gatewayz`,
+    description: `Pricing, context window, providers and an OpenAI-compatible API for ${modelId} on Gatewayz. Call it with one key alongside every other model.`,
+    path,
+  });
+}
 
 interface LayoutProps {
   children: ReactNode;

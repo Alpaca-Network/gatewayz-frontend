@@ -80,8 +80,8 @@ describe('App Metadata Configuration', () => {
       expect((metadata.openGraph as any).siteName).toBe('Gatewayz');
     });
 
-    it('should have correct URL', () => {
-      expect((metadata.openGraph as any).url).toBe('https://beta.gatewayz.ai');
+    it('leaves og:url to each page (a root og:url would be inherited by every page)', () => {
+      expect((metadata.openGraph as any).url).toBeUndefined();
     });
   });
 

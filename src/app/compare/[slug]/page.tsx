@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { Check, Minus } from 'lucide-react';
 
 import { COMPARISONS, getComparison, getComparisonSlugs } from '@/lib/comparisons';
+import { canonicalUrl } from '@/lib/seo';
 
 /**
  * /compare/[slug] — bottom-funnel comparison pages.
@@ -28,7 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return { title: 'Comparison not found | Gatewayz' };
   }
 
-  const url = `https://gatewayz.ai/compare/${comparison.slug}`;
+  const url = canonicalUrl(`/compare/${comparison.slug}`);
 
   return {
     title: `${comparison.seo.title} | Gatewayz`,

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { getDocPage, getDocSlugs, getDocsByCategory } from '@/lib/docs';
+import { canonicalUrl } from '@/lib/seo';
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return { title: 'Not found | Gatewayz docs' };
   }
 
-  const url = `https://gatewayz.ai/docs/${page.slug}`;
+  const url = canonicalUrl(`/docs/${page.slug}`);
 
   return {
     title: `${page.title} | Gatewayz docs`,

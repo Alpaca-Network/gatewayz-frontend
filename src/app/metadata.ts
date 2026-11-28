@@ -37,7 +37,6 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     locale: 'en_US',
-    url: 'https://beta.gatewayz.ai',
     siteName: 'Gatewayz',
     title: 'Gatewayz - The inference layer for the agentic economy',
     description: 'One key and one model-agnostic endpoint for every agent you run — OpenAI-compatible, with native Anthropic Messages.',

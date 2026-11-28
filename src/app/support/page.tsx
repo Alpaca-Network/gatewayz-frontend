@@ -1,11 +1,14 @@
 import { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import { Mail, MessageSquare, BookOpen, Users, ArrowUpRight } from 'lucide-react';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Support | Gatewayz',
-  description: 'Get help with Gatewayz — contact support, browse documentation, or join the community.',
-};
+  description:
+    'Get help with Gatewayz — contact support, browse documentation, or join the community.',
+  path: '/support',
+});
 
 interface SupportChannel {
   title: string;

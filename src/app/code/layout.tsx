@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 export const metadata: Metadata = {
   title: 'Claude Code + GatewayZ',
   description: 'Use Claude Code with GatewayZ on one key — native Anthropic Messages, plus models from OpenAI, xAI, Moonshot and Meta.',
+  alternates: { canonical: 'https://beta.gatewayz.ai/code' },
   openGraph: {
     type: 'website',
     locale: 'en_US',

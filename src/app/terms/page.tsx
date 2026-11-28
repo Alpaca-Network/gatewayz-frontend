@@ -1,9 +1,12 @@
 import { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Terms of Service | Gatewayz',
-  description: 'Gatewayz Terms of Service - Read our terms and conditions for using the platform',
-};
+  description:
+    'Gatewayz Terms of Service - Read our terms and conditions for using the platform',
+  path: '/terms',
+});
 
 export default function TermsPage() {
   return (

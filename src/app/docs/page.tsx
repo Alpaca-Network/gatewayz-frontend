@@ -1,15 +1,16 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 
 import { getDocsByCategory } from '@/lib/docs';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Documentation | Gatewayz',
   description:
     'Gatewayz API documentation: chat completions, the Anthropic Messages API, embeddings, prompt caching, tool calling, and billing.',
+  path: '/docs',
   keywords: ['gatewayz docs', 'llm gateway api', 'openai compatible api', 'anthropic messages api'],
-  alternates: { canonical: 'https://gatewayz.ai/docs' },
-};
+});
 
 export default function DocsIndexPage() {
   const grouped = getDocsByCategory();

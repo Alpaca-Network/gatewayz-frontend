@@ -1,9 +1,18 @@
+import type { Metadata } from 'next';
 import * as Sentry from '@sentry/nextjs';
+import { pageMetadata } from '@/lib/seo';
 import ModelsClient from './models-client';
 import { getModelsForGateway } from '@/lib/models-service';
 import { getModels } from '@/lib/catalog-api';
 import { mergeLegacyModelsToUnique } from '@/types/models';
 import type { Model as LegacyModel, UniqueModel } from '@/types/models';
+
+export const metadata: Metadata = pageMetadata({
+  title: 'AI models: pricing, context and providers | Gatewayz',
+  description:
+    'Compare hundreds of LLMs from every major provider by price, context window and modality. Call any of them through one OpenAI-compatible Gatewayz API key.',
+  path: '/models',
+});
 
 // Alias LegacyModel as Model for this file's deduplication logic
 type Model = LegacyModel;
