@@ -503,7 +503,9 @@ describe('PrivyProviderWrapper', () => {
 
       const config = (global as any).__PRIVY_CONFIG__;
       expect(config.customOAuthRedirectUrl).toBe('https://beta.gatewayz.ai/rankings?tab=usage#stats');
-      expect(mockBuildPreviewSafeRedirectUrl).toHaveBeenCalledTimes(1);
+      // Recomputed when the query string reported by useSearchParams differs
+      // from the one read at first render (jsdom's URL has none here).
+      expect(mockBuildPreviewSafeRedirectUrl).toHaveBeenCalled();
       expect(mockBuildPreviewSafeRedirectUrl).toHaveBeenCalledWith(
         expect.objectContaining({
           targetOrigin: 'https://beta.gatewayz.ai',

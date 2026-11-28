@@ -12,7 +12,7 @@
  */
 
 import type { ReactNode } from "react";
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, Suspense, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import * as Sentry from "@sentry/nextjs";
 import { PrivyProvider } from "@privy-io/react-auth";
@@ -35,6 +35,20 @@ export function useStorageStatus() {
   return useContext(StorageStatusContext);
 }
 
+/**
+ * Reports the current query string to the provider. Kept in its own small
+ * component behind a Suspense boundary: calling useSearchParams() directly in
+ * the provider would force every page under it to render client-side only.
+ */
+function SearchParamsKeyReporter({ onChange }: { onChange: (key: string) => void }) {
+  const searchParams = useSearchParams();
+  const key = searchParams?.toString() ?? "";
+  useEffect(() => {
+    onChange(key);
+  }, [key, onChange]);
+  return null;
+}
+
 interface PrivyWebProviderProps {
   children: ReactNode;
   className?: string;
@@ -48,8 +62,11 @@ export function PrivyWebProvider({ children, className, storageStatus }: PrivyWe
   const hasLoggedWalletConnectRelayErrorRef = useRef(false);
   const hasLoggedOriginErrorRef = useRef(false);
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const searchParamsKey = searchParams?.toString() ?? "";
+  // Seeded from the URL on the client so the first render matches the old
+  // behaviour; kept in sync by SearchParamsKeyReporter on navigation.
+  const [searchParamsKey, setSearchParamsKey] = useState(() =>
+    typeof window === "undefined" ? "" : window.location.search.replace(/^\?/, "")
+  );
   const previewRedirectOrigin =
     process.env.NEXT_PUBLIC_PRIVY_OAUTH_REDIRECT_ORIGIN?.trim() || DEFAULT_PREVIEW_REDIRECT_ORIGIN;
 
@@ -492,6 +509,9 @@ export function PrivyWebProvider({ children, className, storageStatus }: PrivyWe
     <StorageStatusContext.Provider value={storageStatus}>
       <RateLimitHandler show={showRateLimit} onDismiss={() => setShowRateLimit(false)} />
       <OriginErrorHandler show={showOriginError} onDismiss={() => setShowOriginError(false)} />
+      <Suspense fallback={null}>
+        <SearchParamsKeyReporter onChange={setSearchParamsKey} />
+      </Suspense>
       <PrivyProvider
         appId={appId}
         config={privyConfig}
