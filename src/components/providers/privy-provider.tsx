@@ -15,7 +15,9 @@
 import type { ReactNode } from "react";
 import { createContext, useContext, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import { usePathname } from "next/navigation";
 import { isTauriDesktop } from "@/lib/browser-detection";
+import { isServerRenderedPublicRoute } from "@/lib/server-rendered-routes";
 import { waitForLocalStorageAccess, canUseLocalStorage } from "@/lib/safe-storage";
 
 interface PrivyProviderWrapperProps {
@@ -42,11 +44,24 @@ const WebPrivyProviderNoSSR = dynamic<PrivyProviderWrapperInnerProps>(
   { ssr: false }
 );
 
+// Same web provider, but server-rendered. Used only when the first page of the
+// visit is a public, server-rendered route (docs, quickstarts; see
+// isServerRenderedPublicRoute) so their content is in the initial HTML.
+// Every other page keeps the client-only provider above, unchanged.
+const WebPrivyProviderSSR = dynamic<PrivyProviderWrapperInnerProps>(
+  () => import("./privy-web-provider").then((mod) => mod.PrivyWebProvider)
+);
+
 // Dynamic import of the desktop provider (no Privy) - only loaded on desktop
 const DesktopAuthProviderNoSSR = dynamic<PrivyProviderWrapperInnerProps>(
   () => import("./desktop-auth-provider").then((mod) => mod.DesktopAuthProvider),
   { ssr: false }
 );
+
+// Privy rejects any app ID that is not exactly 25 characters.
+function hasWellFormedPrivyAppId(): boolean {
+  return process.env.NEXT_PUBLIC_PRIVY_APP_ID?.length === 25;
+}
 
 function StorageDisabledNotice() {
   return (
@@ -75,6 +90,21 @@ export function PrivyProviderWrapper(props: PrivyProviderWrapperProps) {
     }
     return isTauriDesktop();
   });
+
+  // Decided once, from the first page of the visit, so the provider is never
+  // swapped (and the app never remounted) on client-side navigation. The server
+  // and the hydrating client see the same pathname, so they make the same choice.
+  // Never server-render it in the desktop static export (the Privy SDK must not
+  // load on Tauri), nor without a well-formed app ID (Privy throws on render,
+  // which would fail the build instead of degrading to client rendering).
+  const pathname = usePathname();
+  const [serverRendered] = useState(
+    () =>
+      process.env.NEXT_STATIC_EXPORT !== "true" &&
+      hasWellFormedPrivyAppId() &&
+      isServerRenderedPublicRoute(pathname)
+  );
+  const WebProvider = serverRendered ? WebPrivyProviderSSR : WebPrivyProviderNoSSR;
 
   // Initialize storage status to "checking" consistently on both server and client
   // to prevent hydration mismatch. The actual status is determined in useEffect.
@@ -130,9 +160,9 @@ export function PrivyProviderWrapper(props: PrivyProviderWrapperProps) {
   if (status === "blocked") {
     return (
       <StorageStatusContext.Provider value={status}>
-        <WebPrivyProviderNoSSR {...props} storageStatus={status}>
+        <WebProvider {...props} storageStatus={status}>
           <StorageDisabledNotice />
-        </WebPrivyProviderNoSSR>
+        </WebProvider>
       </StorageStatusContext.Provider>
     );
   }
@@ -143,7 +173,7 @@ export function PrivyProviderWrapper(props: PrivyProviderWrapperProps) {
   // (exported from this file and imported by useAuth) gets the correct value on web
   return (
     <StorageStatusContext.Provider value={status}>
-      <WebPrivyProviderNoSSR {...props} storageStatus={status} />
+      <WebProvider {...props} storageStatus={status} />
     </StorageStatusContext.Provider>
   );
 }

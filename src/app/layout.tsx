@@ -1,6 +1,7 @@
 import './globals.css';
 import 'katex/dist/katex.min.css';
 import Script from 'next/script';
+import { Suspense } from 'react';
 import { Toaster } from "@/components/ui/toaster";
 import { AppHeader } from '@/components/layout/app-header';
 import { AppFooter } from '@/components/layout/app-footer';
@@ -82,7 +83,12 @@ export default function RootLayout({
                 <WebOnly>
                   <GTMLoader />
                 </WebOnly>
-                <AppHeader />
+                {/* Own Suspense boundary: on server-rendered routes the header is
+                    rendered signed-out on the server, so for a signed-in visitor a
+                    hydration mismatch re-renders only the header, not the page. */}
+                <Suspense fallback={null}>
+                  <AppHeader />
+                </Suspense>
                 <OnboardingBanner />
                 <div data-header-spacer aria-hidden="true" className="flex-shrink-0 h-[65px] has-onboarding-banner:h-[115px]" style={{ transition: 'height 0.3s ease' }} />
                 <main className="flex-1 flex flex-col w-full overflow-x-hidden">

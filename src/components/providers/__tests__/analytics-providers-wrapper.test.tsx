@@ -101,22 +101,35 @@ describe('AnalyticsProvidersWrapper', () => {
     expect(reactScanProvider).toBeInTheDocument();
   });
 
-  it('should nest providers in correct order (Statsig -> PostHog -> children)', async () => {
+  it('should render Statsig next to the app, not around it, and PostHog around it', async () => {
     render(
       <AnalyticsProvidersWrapper>
         <div data-testid="child">Test</div>
       </AnalyticsProvidersWrapper>
     );
 
-    // Wait for all providers to render
     const statsigProvider = await screen.findByTestId('statsig-provider');
     const posthogProvider = await screen.findByTestId('posthog-provider');
     const child = await screen.findByTestId('child');
 
-    // Verify nesting: Statsig contains PostHog contains child
-    expect(statsigProvider).toContainElement(posthogProvider);
+    // Statsig is client-only (ssr: false); wrapping the app in it would force
+    // every page to render client-side. Nothing reads its context.
+    expect(statsigProvider).not.toContainElement(child);
     expect(posthogProvider).toContainElement(child);
   });
+
+  it('should render children synchronously (no client-only wrapper around the app)', () => {
+    render(
+      <AnalyticsProvidersWrapper>
+        <div data-testid="child">Test</div>
+      </AnalyticsProvidersWrapper>
+    );
+
+    // Present on the first render, before any dynamic import resolves, so the
+    // page can be server-rendered.
+    expect(screen.getByTestId('child')).toBeInTheDocument();
+  });
+
 
   describe('PostHog Integration (Regression Tests)', () => {
     // These tests ensure PostHog is never accidentally removed from the provider hierarchy
