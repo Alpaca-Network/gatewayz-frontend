@@ -9,9 +9,32 @@ import { NextRequest, NextResponse } from "next/server";
 // Sentry endpoint - the tunnel forwards events here
 // Must match exactly "sentry.io" or end with ".sentry.io" to prevent SSRF via domains like "evil-sentry.io"
 const SENTRY_HOST = "sentry.io";
-// Allow any Sentry project ID that's numeric (validation happens via DSN)
-// The DSN in the envelope must match the DSN configured in the Sentry SDK
+// Sentry project IDs are numeric
 const SENTRY_PROJECT_ID_PATTERN = /^\d+$/;
+
+interface SentryDsnParts {
+  host: string; // lowercase
+  projectId: string;
+  publicKey: string;
+}
+
+/**
+ * The only Sentry project this tunnel forwards to: the app's own DSN.
+ * Without this check the tunnel would relay envelopes to any *.sentry.io
+ * project for anyone who POSTs to it.
+ */
+function getAllowedDsn(): SentryDsnParts | null {
+  const raw = process.env.NEXT_PUBLIC_SENTRY_DSN;
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    const projectId = url.pathname.replace(/^\/+/, "").split("/")[0];
+    if (!projectId || !url.username) return null;
+    return { host: url.hostname.toLowerCase(), projectId, publicKey: url.username };
+  } catch {
+    return null;
+  }
+}
 
 // CORS headers for cross-origin requests
 const CORS_HEADERS = {
@@ -95,7 +118,7 @@ function releaseRateLimitQuota(): void {
  * Parse Sentry envelope header to extract DSN and validate project.
  * Only decodes the first line (header) to preserve binary data in the rest of the envelope.
  */
-function parseEnvelopeHeader(buffer: ArrayBuffer): { projectId: string; host: string } | null {
+function parseEnvelopeHeader(buffer: ArrayBuffer): { projectId: string; host: string; publicKey: string } | null {
   try {
     const bytes = new Uint8Array(buffer);
     // Find the first newline to extract only the header line
@@ -122,7 +145,7 @@ function parseEnvelopeHeader(buffer: ArrayBuffer): { projectId: string; host: st
     }
     const host = dsnUrl.hostname;
 
-    return { projectId, host };
+    return { projectId, host, publicKey: dsnUrl.username };
   } catch {
     return null;
   }
@@ -183,12 +206,28 @@ export async function POST(request: NextRequest) {
       return new NextResponse("Invalid host", { status: 403, headers: CORS_HEADERS });
     }
 
+    // Only forward envelopes addressed to this app's own Sentry project
+    const allowed = getAllowedDsn();
+    if (!allowed) {
+      releaseRateLimitQuota();
+      console.warn("[Sentry Tunnel] NEXT_PUBLIC_SENTRY_DSN is not set or invalid; not forwarding");
+      return new NextResponse("Tunnel not configured", { status: 503, headers: CORS_HEADERS });
+    }
+    if (
+      hostLower !== allowed.host ||
+      envelope.projectId !== allowed.projectId ||
+      envelope.publicKey !== allowed.publicKey
+    ) {
+      releaseRateLimitQuota();
+      console.warn("[Sentry Tunnel] Envelope DSN does not match the configured DSN");
+      return new NextResponse("DSN not allowed", { status: 403, headers: CORS_HEADERS });
+    }
+
     // Quota already acquired atomically above, proceed to forward request
 
-    // Build upstream URL using normalized lowercase host for consistency
-    // DNS is case-insensitive, but using lowercase prevents potential issues
-    // with logging, caching, or HTTP clients that might treat URLs differently
-    const upstreamUrl = `https://${hostLower}/api/${envelope.projectId}/envelope/`;
+    // Upstream URL comes from the configured DSN (lowercase host), never from
+    // anything else in the request
+    const upstreamUrl = `https://${allowed.host}/api/${allowed.projectId}/envelope/`;
 
     // Forward to Sentry with timeout to prevent hanging requests
     // 10 second timeout prevents tying up server resources if Sentry is slow/unresponsive
@@ -218,6 +257,12 @@ export async function POST(request: NextRequest) {
     // Log if Sentry returns rate limit (shouldn't happen with our rate limiting)
     if (upstreamResponse.status === 429) {
       console.warn("[Sentry Tunnel] Upstream returned 429 - consider reducing rate limit");
+    } else if (upstreamResponse.status === 401 || upstreamResponse.status === 403) {
+      // Sentry rejected the DSN itself (e.g. revoked key, deleted or moved
+      // project). Log it so a broken DSN shows up in the server logs.
+      console.error(
+        `[Sentry Tunnel] Sentry rejected envelopes for project ${allowed.projectId} with ${upstreamResponse.status}; check NEXT_PUBLIC_SENTRY_DSN`
+      );
     }
 
     return new NextResponse(upstreamResponse.body, {

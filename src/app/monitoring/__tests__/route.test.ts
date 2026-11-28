@@ -38,8 +38,17 @@ function createMockRequest(body: string): NextRequest {
 let POST: (request: NextRequest) => Promise<NextResponse>;
 let OPTIONS: () => Promise<NextResponse>;
 
+const ORIGINAL_DSN = process.env.NEXT_PUBLIC_SENTRY_DSN;
+
+afterAll(() => {
+  if (ORIGINAL_DSN === undefined) delete process.env.NEXT_PUBLIC_SENTRY_DSN;
+  else process.env.NEXT_PUBLIC_SENTRY_DSN = ORIGINAL_DSN;
+});
+
 beforeEach(async () => {
   jest.clearAllMocks();
+  // The tunnel only forwards to the app's configured DSN
+  process.env.NEXT_PUBLIC_SENTRY_DSN = VALID_SENTRY_DSN;
   // Reset the module to get fresh rate limit state
   jest.resetModules();
   const routeModule = await import("../route");
@@ -153,6 +162,7 @@ describe("Monitoring Route (Sentry Tunnel)", () => {
       });
 
       const subdomainDsn = "https://public@o123.ingest.sentry.io/1234567";
+      process.env.NEXT_PUBLIC_SENTRY_DSN = subdomainDsn;
       const request = createMockRequest(createMockEnvelopeString(subdomainDsn));
 
       const response = await POST(request);
@@ -187,6 +197,7 @@ describe("Monitoring Route (Sentry Tunnel)", () => {
       });
 
       const mixedCaseSubdomainDsn = "https://public@O123.Ingest.Sentry.IO/1234567";
+      process.env.NEXT_PUBLIC_SENTRY_DSN = "https://public@o123.ingest.sentry.io/1234567";
       const request = createMockRequest(createMockEnvelopeString(mixedCaseSubdomainDsn));
 
       const response = await POST(request);
@@ -197,6 +208,78 @@ describe("Monitoring Route (Sentry Tunnel)", () => {
         expect.stringMatching(/^https:\/\/o123\.ingest\.sentry\.io\//),
         expect.any(Object)
       );
+    });
+  });
+
+  describe("Configured DSN allowlist", () => {
+    it("rejects an envelope for another project on the same host", async () => {
+      const request = createMockRequest(createMockEnvelopeString("https://public@sentry.io/7654321"));
+      const response = await POST(request);
+
+      expect(response.status).toBe(403);
+      expect(await response.text()).toBe("DSN not allowed");
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it("rejects an envelope for another Sentry org host", async () => {
+      const request = createMockRequest(createMockEnvelopeString("https://public@o999.ingest.us.sentry.io/1234567"));
+      const response = await POST(request);
+
+      expect(response.status).toBe(403);
+      expect(await response.text()).toBe("DSN not allowed");
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it("rejects an envelope with a different public key", async () => {
+      const request = createMockRequest(createMockEnvelopeString("https://otherkey@sentry.io/1234567"));
+      const response = await POST(request);
+
+      expect(response.status).toBe(403);
+      expect(await response.text()).toBe("DSN not allowed");
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it("returns 503 and forwards nothing when no DSN is configured", async () => {
+      delete process.env.NEXT_PUBLIC_SENTRY_DSN;
+      const request = createMockRequest(createMockEnvelopeString());
+      const response = await POST(request);
+
+      expect(response.status).toBe(503);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it("forwards to the configured regional ingest host", async () => {
+      const regionalDsn = "https://public@o123.ingest.us.sentry.io/1234567";
+      process.env.NEXT_PUBLIC_SENTRY_DSN = regionalDsn;
+      mockFetch.mockResolvedValueOnce({ status: 200, body: null });
+
+      const response = await POST(createMockRequest(createMockEnvelopeString(regionalDsn)));
+
+      expect(response.status).toBe(200);
+      expect(mockFetch).toHaveBeenCalledWith(
+        "https://o123.ingest.us.sentry.io/api/1234567/envelope/",
+        expect.any(Object)
+      );
+    });
+
+    it("does not count rejected envelopes against the rate limit", async () => {
+      for (let i = 0; i < 40; i++) {
+        await POST(createMockRequest(createMockEnvelopeString("https://public@sentry.io/7654321")));
+      }
+      mockFetch.mockResolvedValueOnce({ status: 200, body: null });
+      const response = await POST(createMockRequest(createMockEnvelopeString()));
+      expect(response.status).toBe(200);
+    });
+
+    it("logs when Sentry rejects the configured DSN", async () => {
+      const error = jest.spyOn(console, "error").mockImplementation();
+      mockFetch.mockResolvedValueOnce({ status: 403, body: null });
+
+      const response = await POST(createMockRequest(createMockEnvelopeString()));
+
+      expect(response.status).toBe(403);
+      expect(error).toHaveBeenCalledWith(expect.stringContaining("check NEXT_PUBLIC_SENTRY_DSN"));
+      error.mockRestore();
     });
   });
 

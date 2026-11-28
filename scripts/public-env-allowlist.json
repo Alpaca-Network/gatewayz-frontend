@@ -18,6 +18,7 @@
     "NEXT_PUBLIC_PRIVY_APP_ID",
     "NEXT_PUBLIC_PRIVY_GUEST_ACCOUNTS",
     "NEXT_PUBLIC_PRIVY_OAUTH_REDIRECT_ORIGIN",
+    "NEXT_PUBLIC_SENTRY_DSN",
     "NEXT_PUBLIC_SHARE_BASE_URL",
     "NEXT_PUBLIC_SITE_URL",
     "NEXT_PUBLIC_STATSIG_CLIENT_KEY",
@@ -28,5 +29,7 @@
     "NEXT_PUBLIC_TERRAGON_URL",
     "NEXT_PUBLIC_VAULT_DISCOUNT_CREDITS_ENABLED"
   ],
-  "knownPublicKeys": {}
+  "knownPublicKeys": {
+    "NEXT_PUBLIC_SENTRY_DSN": "Sentry DSN: public by design (the browser SDK needs it to send events). The /monitoring tunnel reads it server-side to allow only this project."
+  }
 }
