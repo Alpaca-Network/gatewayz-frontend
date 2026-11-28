@@ -10,6 +10,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { Copy, Check, Lock } from 'lucide-react';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import ReactMarkdown from "react-markdown";
+import { SafeMarkdownImage } from '@/components/markdown/safe-markdown-image';
 import { cn } from '@/lib/utils';
 import { API_BASE_URL } from '@/lib/config';
 import { getApiKey } from '@/lib/api';
@@ -349,6 +350,8 @@ export default function ModelProfilePage() {
                  <div className="mt-6 text-muted-foreground leading-relaxed">
                     <ReactMarkdown
                         components={{
+                        // Remote images load only on click (see SafeMarkdownImage).
+                        img: SafeMarkdownImage,
                         a: ({ children, ...props }) => (
                             <span className="text-blue-600 underline cursor-pointer" {...props}>
                             {children}

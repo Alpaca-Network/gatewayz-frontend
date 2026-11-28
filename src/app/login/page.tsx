@@ -8,6 +8,8 @@ import { syncPrivyToGatewayz } from '@/integrations/privy/auth-sync';
 import { getUserMessage } from '@/lib/errors';
 import { useActiveWallet } from '@/lib/hooks/use-active-wallet';
 import { isTauriDesktop } from '@/lib/browser-detection';
+import { isWellFormedDesktopAuthState } from '@/lib/desktop/auth-state';
+import { openDeepLink } from '@/lib/desktop/open-deep-link';
 import { Button } from '@/components/ui/button';
 import { Wallet } from 'lucide-react';
 
@@ -36,13 +38,17 @@ function buildDesktopCallbackUrl(
   apiKey: string,
   userId: number,
   email: string | null,
-  privyUserId: string
+  privyUserId: string,
+  state: string | null
 ): string {
   const params = new URLSearchParams({
     token: apiKey,
     user_id: String(userId),
     privy_user_id: privyUserId,
     ...(email && { email }),
+    // One-time value from the desktop app; it rejects callbacks whose state
+    // does not match the login it started (src/lib/desktop/auth-state.ts).
+    ...(state && { state }),
   });
   return `gatewayz://auth/callback?${params.toString()}`;
 }
@@ -66,6 +72,12 @@ function LoginContent() {
   const hasHandledDesktopAuth = useRef(false);
   const [isProcessingDesktopAuth, setIsProcessingDesktopAuth] = useState(false);
   const [desktopAuthError, setDesktopAuthError] = useState<string | null>(null);
+  // Deep link holding the API key, built after sync but only opened after
+  // the user clicks "Continue to desktop app". Any site can open
+  // /login?desktop=true, so the key is never handed to the gatewayz://
+  // handler without an explicit click.
+  const [desktopCallbackUrl, setDesktopCallbackUrl] = useState<string | null>(null);
+  const [isRedirectingToDesktop, setIsRedirectingToDesktop] = useState(false);
   // Computed in an effect (not at module scope) so the server-rendered and first client
   // render both show `false`, avoiding a hydration mismatch.
   const [showWalletButton, setShowWalletButton] = useState(false);
@@ -76,6 +88,11 @@ function LoginContent() {
   const refCode = searchParams?.get('ref');
   // Check if this is a desktop app login request
   const isDesktopLogin = searchParams?.get('desktop') === 'true';
+  // One-time state from the desktop app. Builds that predate the state check
+  // send none; a value that is present but malformed is refused.
+  const desktopStateParam = searchParams?.get('state') ?? null;
+  const desktopState = isWellFormedDesktopAuthState(desktopStateParam) ? desktopStateParam : null;
+  const hasInvalidDesktopState = isDesktopLogin && desktopStateParam !== null && desktopState === null;
 
   useEffect(() => {
     // Handle authenticated users
@@ -83,6 +100,12 @@ function LoginContent() {
       // For desktop logins, sync with backend and redirect via deep link
       if (isDesktopLogin && !hasHandledDesktopAuth.current) {
         hasHandledDesktopAuth.current = true;
+
+        if (hasInvalidDesktopState) {
+          setDesktopAuthError('This sign-in link is invalid. Start sign-in again from the desktop app.');
+          return;
+        }
+
         setIsProcessingDesktopAuth(true);
 
         (async () => {
@@ -109,32 +132,13 @@ function LoginContent() {
               authResponse.api_key,
               authResponse.user_id,
               email,
-              user.id
+              user.id,
+              desktopState
             );
 
-            console.log('[Login] Desktop auth: redirecting to deep link...');
-
-            // Set a timeout to show an error if the deep link doesn't work
-            // This handles cases where the protocol handler isn't registered
-            const timeoutId = setTimeout(() => {
-              console.error('[Login] Desktop auth: deep link redirect timed out');
-              setDesktopAuthError(
-                'Could not connect to desktop app. Please ensure GatewayZ is installed and running.'
-              );
-              setIsProcessingDesktopAuth(false);
-            }, DEEP_LINK_TIMEOUT_MS);
-
-            // Store timeout ID in window so we can clear it if page unloads (successful redirect)
-            (window as any).__desktopAuthTimeoutId = timeoutId;
-
-            // Clear timeout if page unloads (indicates successful redirect)
-            const handleUnload = () => {
-              clearTimeout(timeoutId);
-            };
-            window.addEventListener('beforeunload', handleUnload);
-
-            // Redirect to the desktop app via deep link
-            window.location.href = callbackUrl;
+            // Wait for the user to confirm before opening the deep link.
+            setDesktopCallbackUrl(callbackUrl);
+            setIsProcessingDesktopAuth(false);
           } catch (error) {
             console.error('[Login] Desktop auth error:', error);
             setDesktopAuthError(getUserMessage(error));
@@ -150,7 +154,7 @@ function LoginContent() {
         router.push(redirectUrl);
       }
     }
-  }, [ready, authenticated, user, router, returnUrl, refCode, isDesktopLogin, getAccessToken]);
+  }, [ready, authenticated, user, router, returnUrl, refCode, isDesktopLogin, getAccessToken, desktopState, hasInvalidDesktopState]);
 
   useEffect(() => {
     // Auto-trigger Privy login modal for unauthenticated users
@@ -164,6 +168,29 @@ function LoginContent() {
   useEffect(() => {
     setShowWalletButton(!isTauriDesktop());
   }, []);
+
+  const openDesktopApp = () => {
+    if (!desktopCallbackUrl) return;
+    console.log('[Login] Desktop auth: redirecting to deep link...');
+    setIsRedirectingToDesktop(true);
+
+    // Show an error if the deep link doesn't work (protocol handler not
+    // registered or the app isn't installed).
+    const timeoutId = setTimeout(() => {
+      console.error('[Login] Desktop auth: deep link redirect timed out');
+      setDesktopAuthError(
+        'Could not connect to desktop app. Please ensure GatewayZ is installed and running.'
+      );
+      setIsRedirectingToDesktop(false);
+    }, DEEP_LINK_TIMEOUT_MS);
+    (window as any).__desktopAuthTimeoutId = timeoutId;
+    window.addEventListener('beforeunload', () => clearTimeout(timeoutId));
+
+    const url = desktopCallbackUrl;
+    // Drop the key from component state once it has been handed off.
+    setDesktopCallbackUrl(null);
+    openDeepLink(url);
+  };
 
   if (!ready) {
     return (
@@ -185,6 +212,8 @@ function LoginContent() {
           <button
             onClick={() => {
               setDesktopAuthError(null);
+              setDesktopCallbackUrl(null);
+              setIsRedirectingToDesktop(false);
               hasHandledDesktopAuth.current = false;
               hasAutoTriggeredLogin.current = false;
             }}
@@ -197,7 +226,27 @@ function LoginContent() {
     );
   }
 
-  if (isProcessingDesktopAuth) {
+  if (desktopCallbackUrl && !isRedirectingToDesktop) {
+    return (
+      <div className="flex min-h-[calc(100vh-200px)] items-center justify-center">
+        <div className="text-center max-w-md px-4 space-y-4">
+          <p className="font-medium">Sign in to the GatewayZ desktop app?</p>
+          <p className="text-muted-foreground text-sm">
+            This signs the GatewayZ desktop app on this computer into your account.
+            Only continue if you started sign-in from the desktop app.
+          </p>
+          <div className="flex justify-center gap-2">
+            <Button onClick={openDesktopApp}>Continue to desktop app</Button>
+            <Button variant="outline" onClick={() => router.push('/chat')}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isProcessingDesktopAuth || isRedirectingToDesktop) {
     return (
       <div className="flex min-h-[calc(100vh-200px)] items-center justify-center">
         <div className="text-center">

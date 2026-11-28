@@ -66,6 +66,12 @@ jest.mock('lucide-react', () => ({
   Wallet: () => <span data-testid="icon-wallet">Wallet</span>,
 }));
 
+// The deep-link hand-off is a real navigation; observe it instead.
+const mockOpenDeepLink = jest.fn();
+jest.mock('@/lib/desktop/open-deep-link', () => ({
+  openDeepLink: (url: string) => mockOpenDeepLink(url),
+}));
+
 // Import after mocks
 import LoginPage from '../page';
 
@@ -233,6 +239,9 @@ describe('LoginPage', () => {
     };
 
     it('should show connecting message when processing desktop auth', async () => {
+      const { syncPrivyToGatewayz } = require('@/integrations/privy/auth-sync');
+      // Keep the sync pending so the processing state stays on screen.
+      syncPrivyToGatewayz.mockReturnValueOnce(new Promise(() => {}));
       mockAuthenticated = true;
       mockUser = mockUserObj;
       mockSearchParams.set('desktop', 'true');
@@ -345,6 +354,74 @@ describe('LoginPage', () => {
       // Should show connecting message again
       await waitFor(() => {
         expect(screen.queryByText('Authentication Failed')).not.toBeInTheDocument();
+      });
+    });
+
+    describe('confirmation and state', () => {
+      const VALID_STATE = 'A'.repeat(43);
+
+      it('asks for a click before handing the key to the desktop app', async () => {
+        mockAuthenticated = true;
+        mockUser = mockUserObj;
+        mockSearchParams.set('desktop', 'true');
+        mockSearchParams.set('state', VALID_STATE);
+
+        render(<LoginPage />);
+
+        const button = await screen.findByText('Continue to desktop app');
+        expect(mockOpenDeepLink).not.toHaveBeenCalled();
+
+        await userEvent.click(button);
+
+        expect(mockOpenDeepLink).toHaveBeenCalledTimes(1);
+        const url = new URL(mockOpenDeepLink.mock.calls[0][0]);
+        expect(url.protocol).toBe('gatewayz:');
+        expect(url.searchParams.get('token')).toBe('mock-api-key');
+        expect(url.searchParams.get('user_id')).toBe('123');
+        expect(url.searchParams.get('state')).toBe(VALID_STATE);
+      });
+
+      it('does not open the deep link when the user cancels', async () => {
+        mockAuthenticated = true;
+        mockUser = mockUserObj;
+        mockSearchParams.set('desktop', 'true');
+        mockSearchParams.set('state', VALID_STATE);
+
+        render(<LoginPage />);
+
+        await userEvent.click(await screen.findByText('Cancel'));
+
+        expect(mockOpenDeepLink).not.toHaveBeenCalled();
+        expect(mockPush).toHaveBeenCalledWith('/chat');
+      });
+
+      it('omits state for desktop builds that do not send one', async () => {
+        mockAuthenticated = true;
+        mockUser = mockUserObj;
+        mockSearchParams.set('desktop', 'true');
+
+        render(<LoginPage />);
+
+        await userEvent.click(await screen.findByText('Continue to desktop app'));
+
+        const url = new URL(mockOpenDeepLink.mock.calls[0][0]);
+        expect(url.searchParams.has('state')).toBe(false);
+      });
+
+      it('refuses a malformed state without syncing or opening the deep link', async () => {
+        const { syncPrivyToGatewayz } = require('@/integrations/privy/auth-sync');
+        mockAuthenticated = true;
+        mockUser = mockUserObj;
+        mockSearchParams.set('desktop', 'true');
+        mockSearchParams.set('state', 'bad state&token=x');
+
+        render(<LoginPage />);
+
+        await waitFor(() => {
+          expect(screen.getByText('Authentication Failed')).toBeInTheDocument();
+        });
+        expect(syncPrivyToGatewayz).not.toHaveBeenCalled();
+        expect(mockOpenDeepLink).not.toHaveBeenCalled();
       });
     });
   });

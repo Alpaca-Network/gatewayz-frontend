@@ -175,6 +175,11 @@
       "sharp",
       "unrs-resolver",
       "utf-8-validate"
-    ]
+    ],
+    "overrides": {
+      "protobufjs@>=7.0.0 <7.5.5": "^7.5.5",
+      "proxy-addr@>=1.1.0 <2.0.8": "^2.0.8",
+      "simple-git@>=3.15.0 <3.33.0": "3.33.0"
+    }
   }
 }

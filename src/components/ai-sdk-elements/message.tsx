@@ -3,6 +3,7 @@
 import { ComponentProps, forwardRef } from 'react';
 import { cn } from '@/lib/utils';
 import ReactMarkdown from 'react-markdown';
+import { SafeMarkdownImage } from '@/components/markdown/safe-markdown-image';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
@@ -55,6 +56,8 @@ export const MessageContent = forwardRef<HTMLDivElement, MessageContentProps>(
           remarkPlugins={[remarkGfm, remarkMath]}
           rehypePlugins={[rehypeKatex]}
           components={{
+            // Remote images load only on click (see SafeMarkdownImage).
+            img: SafeMarkdownImage,
             code: ({ className: codeClassName, children: codeChildren, ...codeProps }) => {
               const isInline = !(codeProps as any).node || (codeProps as any).inline === undefined;
               return !isInline ? (
