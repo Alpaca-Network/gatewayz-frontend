@@ -86,11 +86,6 @@ describe('CSP Configuration', () => {
         expect(cspHeader).toContain('https://static.ads-twitter.com');
       });
 
-      it('should allow Wistia video scripts', () => {
-        expect(cspHeader).toContain('https://fast.wistia.com');
-        expect(cspHeader).toContain('https://*.wistia.com');
-      });
-
       it('should allow WalletConnect scripts', () => {
         expect(cspHeader).toContain('https://*.walletconnect.com');
       });
@@ -123,15 +118,28 @@ describe('CSP Configuration', () => {
       });
     });
 
+    describe('hosts the app no longer loads', () => {
+      // Removed from the policy: nothing in the app, its SDKs or the GTM
+      // container setup loads them any more. Re-adding one widens what an
+      // injected script could load or send data to.
+      it.each([
+        'cdn.gpteng.co',
+        'jobswidget.com',
+        'wistia.com',
+        'wistia.net',
+        'dynamic.xyz',
+        'sampleapp.ai',
+        'supabase.co',
+        'r2cdn.perplexity.ai',
+      ])('does not allow %s', (host) => {
+        expect(cspHeader).not.toContain(host);
+      });
+    });
+
     describe('connect-src directive', () => {
       it('should allow GatewayZ API', () => {
         expect(cspHeader).toContain('https://api.gatewayz.ai');
         expect(cspHeader).toContain('https://*.gatewayz.ai');
-      });
-
-      it('should allow Supabase connections', () => {
-        expect(cspHeader).toContain('https://*.supabase.co');
-        expect(cspHeader).toContain('wss://*.supabase.co');
       });
 
       it('should allow Privy API connections', () => {
@@ -170,11 +178,6 @@ describe('CSP Configuration', () => {
 
       it('should allow Statsig beyondwickedmapping domain', () => {
         expect(cspHeader).toContain('https://beyondwickedmapping.org');
-      });
-
-      it('should allow SampleApp API connections', () => {
-        expect(cspHeader).toContain('https://api.sampleapp.ai');
-        expect(cspHeader).toContain('https://*.sampleapp.ai');
       });
     });
 
