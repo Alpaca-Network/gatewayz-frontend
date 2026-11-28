@@ -11,6 +11,7 @@ import { streamChatResponse } from '@/lib/streaming/index';
 import { fromUnknown, getUserMessage } from '@/lib/errors';
 import { normalizeModelId } from '@/lib/utils';
 import ReactMarkdown from 'react-markdown';
+import { SafeMarkdownImage } from '@/components/markdown/safe-markdown-image';
 import remarkMath from 'remark-math';
 import { ReasoningDisplay } from '@/components/chat-v2/reasoning-display';
 
@@ -291,6 +292,8 @@ export function InlineChat({ modelId, modelName, gateway }: InlineChatProps) {
                       <ReactMarkdown
                         remarkPlugins={[remarkMath]}
                         components={{
+                          // Remote images load only on click (see SafeMarkdownImage).
+                          img: SafeMarkdownImage,
                           p: ({node, ...props}) => <p className="mb-2 last:mb-0" {...props} />,
                           ul: ({node, ...props}) => <ul className="list-disc list-inside mb-2" {...props} />,
                           ol: ({node, ...props}) => <ol className="list-decimal list-inside mb-2" {...props} />,

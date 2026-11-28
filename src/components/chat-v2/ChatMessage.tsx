@@ -15,6 +15,7 @@ import { usePrivy } from '@privy-io/react-auth';
 import remarkGfm from 'remark-gfm';
 import { shortenModelName } from '@/lib/utils';
 import { ChatTimer } from './ChatTimer';
+import { SafeMarkdownImage } from '@/components/markdown/safe-markdown-image';
 
 // Lazy load heavy components - enable SSR to prevent hydration mismatch
 const ReactMarkdown = dynamic(() => import('react-markdown'), { ssr: true });
@@ -419,6 +420,8 @@ export const ChatMessage = memo<ChatMessageProps>(
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
                   components={{
+                    // Remote images load only on click (see SafeMarkdownImage).
+                    img: SafeMarkdownImage,
                     code: ({ inline, className, children, node, ...props }: any) => {
                       return !inline ? (
                         <pre className="bg-slate-800 dark:bg-slate-900 text-slate-100 p-3 rounded-md overflow-x-auto max-w-full">

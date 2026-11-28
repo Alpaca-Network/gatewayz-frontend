@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ExternalLink, MessageSquare, Lock } from 'lucide-react';
 import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
+import { SafeMarkdownImage } from '@/components/markdown/safe-markdown-image';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
@@ -218,6 +219,8 @@ export default function SharedChatPage() {
                         remarkPlugins={[remarkGfm, remarkMath]}
                         rehypePlugins={[rehypeKatex]}
                         components={{
+                          // Remote images load only on click (see SafeMarkdownImage).
+                          img: SafeMarkdownImage,
                           // Ensure code blocks have proper styling
                           code: ({ node, inline, className, children, ...props }: any) => {
                             return inline ? (
