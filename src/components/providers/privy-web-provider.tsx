@@ -491,6 +491,12 @@ export function PrivyWebProvider({ children, className, storageStatus }: PrivyWe
       },
       defaultChain: base,
       supportedChains: [base],
+      // Shown as links in the sign-in modal footer, so people can read the terms
+      // before they create an account. Same pages the app footer links to.
+      legal: {
+        termsAndConditionsUrl: "/terms",
+        privacyPolicyUrl: "/privacy",
+      },
     };
 
     if (previewSafeOAuthRedirectUrl) {

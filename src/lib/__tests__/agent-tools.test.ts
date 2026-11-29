@@ -72,11 +72,13 @@ describe('agent tools', () => {
     expect(config).toContain('api.gatewayz.ai');
   });
 
-  it('discloses the Continue embeddings gap', () => {
-    // We do not serve /v1/embeddings; saying so up front prevents a user
-    // concluding the gateway is broken.
+  it('tells Continue users that embeddings are billed', () => {
+    // Codebase indexing calls /v1/embeddings, which is metered through the
+    // credit ledger; saying so up front prevents a surprise on the balance.
     const caveats = getAgentTool('continue')?.caveats?.join(' ') ?? '';
     expect(caveats).toContain('embeddings');
+    expect(caveats).toContain('metered');
+    expect(caveats).not.toContain('not currently metered');
   });
 
   it('returns undefined for an unknown slug', () => {

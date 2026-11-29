@@ -248,7 +248,7 @@ export OPENAI_API_KEY={{API_KEY}}`,
     },
     caveats: [
       "Continue's codebase indexing needs an embeddings model. Gatewayz serves /v1/embeddings — namespace the model explicitly, e.g. openai/text-embedding-3-small.",
-      'Embeddings are forwarded at cost and are not currently metered through the credit ledger, so indexing spend appears on the upstream provider rather than your Gatewayz balance.',
+      'Embeddings are metered: each /v1/embeddings call is billed per input token and deducted from your Gatewayz credit balance, so codebase indexing spends credits.',
     ],
     recommendedModels: ['anthropic/claude-sonnet-4-5-20250929', 'openai/gpt-4o'],
     seo: {

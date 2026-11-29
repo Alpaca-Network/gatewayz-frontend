@@ -103,7 +103,7 @@ export function FreeModelsBanner() {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold text-green-900 dark:text-green-100">
-                  {credits === 0 ? "Trial Credits Used Up" : `Low Balance ($${formatCredits(credits)} remaining)`}
+                  {credits === 0 ? "No credits on your account" : `Low Balance ($${formatCredits(credits)} remaining)`}
                 </h3>
                 <p className="text-sm text-green-800 dark:text-green-200 mt-1">
                   You can still use <strong className="font-semibold">FREE models</strong>! Look for the{' '}

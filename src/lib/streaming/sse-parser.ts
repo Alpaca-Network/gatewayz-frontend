@@ -389,7 +389,7 @@ function checkForError(data: Record<string, unknown>): ParsedSSEData | null {
   if (lowerMessage.includes('trial has expired') || lowerMessage.includes('insufficient credits')) {
     return {
       error: {
-        message: 'Trial credits have been used up. You can still use FREE models! Look for models with the "FREE" badge, or add credits to use premium models.',
+        message: 'Your credit balance is empty. You can still use FREE models! Look for models with the "FREE" badge, or add credits to use premium models.',
         type: 'credits_exhausted',
         requestId,
         rawDetail: info.rawMessage,

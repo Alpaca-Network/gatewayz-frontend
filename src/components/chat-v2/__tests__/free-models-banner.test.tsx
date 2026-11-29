@@ -89,7 +89,7 @@ describe('FreeModelsBanner', () => {
 
       // Banner should NOT be rendered for Pro users
       expect(screen.queryByText(/Low Balance/)).not.toBeInTheDocument();
-      expect(screen.queryByText(/Trial Credits Used Up/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/No credits on your account/)).not.toBeInTheDocument();
     });
 
     it('should NOT show banner for Pro users with 0 credits', () => {
@@ -107,7 +107,7 @@ describe('FreeModelsBanner', () => {
 
       // Banner should NOT be rendered for Pro users
       expect(screen.queryByText(/Low Balance/)).not.toBeInTheDocument();
-      expect(screen.queryByText(/Trial Credits Used Up/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/No credits on your account/)).not.toBeInTheDocument();
     });
 
     it('should NOT show banner for Max users even with low credits', () => {
@@ -125,7 +125,7 @@ describe('FreeModelsBanner', () => {
 
       // Banner should NOT be rendered for Max users
       expect(screen.queryByText(/Low Balance/)).not.toBeInTheDocument();
-      expect(screen.queryByText(/Trial Credits Used Up/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/No credits on your account/)).not.toBeInTheDocument();
     });
 
     it('should NOT show banner for Max users with 0 credits', () => {
@@ -143,7 +143,7 @@ describe('FreeModelsBanner', () => {
 
       // Banner should NOT be rendered for Max users
       expect(screen.queryByText(/Low Balance/)).not.toBeInTheDocument();
-      expect(screen.queryByText(/Trial Credits Used Up/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/No credits on your account/)).not.toBeInTheDocument();
     });
 
     it('should NOT show banner for Pro users with case-insensitive tier check', () => {
@@ -161,7 +161,7 @@ describe('FreeModelsBanner', () => {
 
       // Banner should NOT be rendered for Pro users
       expect(screen.queryByText(/Low Balance/)).not.toBeInTheDocument();
-      expect(screen.queryByText(/Trial Credits Used Up/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/No credits on your account/)).not.toBeInTheDocument();
     });
   });
 
@@ -196,8 +196,8 @@ describe('FreeModelsBanner', () => {
 
       render(<FreeModelsBanner />);
 
-      // Banner should show "Trial Credits Used Up" for 0 credits
-      expect(screen.getByText(/Trial Credits Used Up/)).toBeInTheDocument();
+      // Banner should show "No credits on your account" for 0 credits
+      expect(screen.getByText(/No credits on your account/)).toBeInTheDocument();
     });
 
     it('should show banner for basic users with exactly $5', () => {
@@ -242,7 +242,7 @@ describe('FreeModelsBanner', () => {
       render(<FreeModelsBanner />);
 
       expect(screen.queryByText(/Low Balance/)).not.toBeInTheDocument();
-      expect(screen.queryByText(/Trial Credits Used Up/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/No credits on your account/)).not.toBeInTheDocument();
     });
 
     it('should NOT show banner when banner was dismissed within 24 hours', () => {

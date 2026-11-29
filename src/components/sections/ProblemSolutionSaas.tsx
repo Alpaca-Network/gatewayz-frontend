@@ -18,12 +18,12 @@ export default function ProblemSolutionSaas() {
           <article className="rounded-xl border border-border bg-card/40 p-6">
             <h2 className="text-2xl md:text-3xl font-semibold">Gatewayz = one integration, one model-agnostic endpoint</h2>
             <p className="mt-3 text-muted-foreground">
-              One balance, consistent APIs, and per-key spend caps make AI integration predictable for SaaS teams.
+              One balance, consistent APIs, and per-key request limits make AI integration predictable for SaaS teams.
             </p>
             <ul className="mt-4 list-disc pl-5 space-y-2 text-muted-foreground">
               <li>Per-model, cost-plus prices in one catalog</li>
               <li>Exportable logs for finance</li>
-              <li>Per-key spend caps</li>
+              <li>Per-key request limits</li>
             </ul>
           </article>
         </div>
