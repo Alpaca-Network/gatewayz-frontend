@@ -2,7 +2,7 @@
 name = "gatewayz-desktop"
 version = "1.0.0"
 description = "GatewayZ Desktop - AI Chat Interface"
-authors = ["Alpaca Network"]
+authors = ["Augmented Intelligence Humans Inc."]
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/Alpaca-Network/gatewayz-monorepo"
