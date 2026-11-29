@@ -2,7 +2,6 @@
 "use client";
 
 import Link from 'next/link';
-import Image from 'next/image';
 import { Twitter, Linkedin } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useState, useEffect } from 'react';
@@ -195,17 +194,6 @@ export function AppFooter() {
             </ul>
           </div>
 
-          <div>
-            <h3 className="font-semibold mb-4 text-foreground">Certifications</h3>
-            <Image
-              src="/caan3-badge.png"
-              alt="CAAN3 Cybersecurity Certified 2025"
-              width={64}
-              height={64}
-              className="h-16 w-auto"
-              loading="lazy"
-            />
-          </div>
         </div>
 
         <div className="pt-8 border-t border-border flex flex-col sm:flex-row justify-between items-center gap-4 w-full">
