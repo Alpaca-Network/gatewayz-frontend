@@ -54,8 +54,21 @@ describe('documented limitations', () => {
     expect(text).toContain('streaming is not supported here');
   });
 
-  it('states that embeddings are not metered through the credit ledger', () => {
-    expect(text).toContain('not currently metered through the credit ledger');
+  it('states that embeddings are metered through the credit ledger', () => {
+    expect(text).toContain('embeddings are metered');
+    expect(text).not.toContain('not currently metered');
+  });
+
+  it('does not promise a free evaluation or trial credits', () => {
+    // Signup grants $0 and every request is billed, so "evaluate without a
+    // card" sends a developer straight into a 402.
+    expect(text).not.toContain('without a card');
+    expect(text).not.toContain('enough to evaluate');
+    expect(text).toContain('no trial credits');
+  });
+
+  it('states the first top-up bonus as implemented', () => {
+    expect(text).toContain('first top-up of $5 or more gets a one-time $5 bonus');
   });
 
   it('states the $5 top-up minimum', () => {
@@ -68,6 +81,27 @@ describe('documented limitations', () => {
 
   it('tells the reader how to confirm caching actually worked', () => {
     expect(text).toContain('cache_read_input_tokens');
+  });
+});
+
+describe('spend tracking', () => {
+  const page = getDocPage('spend-tracking')!;
+  const all = JSON.stringify(page);
+
+  it.each(['/user/balance', '/v1/usage', 'x-gatewayz-tag', '/v1/usage/export', 'gateway_usage'])(
+    'documents %s',
+    (term) => {
+      expect(all).toContain(term);
+    },
+  );
+
+  it('uses placeholder keys only', () => {
+    expect(all).toContain('gw_live_...your-key...');
+    expect(all).not.toMatch(/gw_live_[A-Za-z0-9]{16,}/);
+  });
+
+  it('says per-key limits count requests, not dollars', () => {
+    expect(all.toLowerCase()).toContain('counts requests, not dollars');
   });
 });
 

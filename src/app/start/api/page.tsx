@@ -261,7 +261,7 @@ console.log(completion.choices[0].message.content);`
                 </button>
               )}
               {!isLoading && user && !apiKey && (
-                <Link href="/settings/credits" className="text-sm text-blue-500 hover:underline">
+                <Link href="/settings/keys" className="text-sm text-blue-500 hover:underline">
                   Generate one here →
                 </Link>
               )}
@@ -273,7 +273,7 @@ console.log(completion.choices[0].message.content);`
                 ) : (
                   <Input
                     className="h-12 pr-12 font-mono text-sm"
-                    value={!user ? 'Sign in to view your API key' : (apiKey || 'No API key yet - claim your trial credits first')}
+                    value={!user ? 'Sign in to view your API key' : (apiKey || 'No API key yet - create one in Settings > Keys')}
                     type={showApiKey ? "text" : "password"}
                     readOnly
                   />
@@ -324,7 +324,7 @@ console.log(completion.choices[0].message.content);`
 
             {/* Bonus note */}
             <p className="text-sm text-muted-foreground mt-4 text-center">
-              💰 <strong>Add $3 → get +$3 bonus</strong> on your first top-up
+              New accounts start at $0. Add credit from $5; your first top-up of $5 or more gets a one-time <strong>$5 bonus</strong>.
             </p>
           </div>
         </div>
@@ -489,7 +489,7 @@ console.log(completion.choices[0].message.content);`
               Want to try other models? The catalog has models from OpenAI, Anthropic, xAI, Moonshot and Meta. Use the id shown in the catalog, for example <code className="bg-muted px-2 py-1 rounded">openai/gpt-5</code>.
             </p>
             <p className="text-sm text-muted-foreground mb-4">
-              💰 <strong>Add $3 in credits and get a bonus $3 on your first top-up</strong>
+              Requests are billed from your credit balance. Add credit from $5; your first top-up of $5 or more gets a one-time <strong>$5 bonus</strong>.
             </p>
             <Link href="/models">
               <Button variant="outline" className="w-full sm:w-auto">

@@ -37,7 +37,7 @@ export const DOC_PAGES: DocPage[] = [
     sections: [
       {
         heading: 'Get a key',
-        body: 'Create an account and issue an API key from settings. A `test` key is free and rate limited — enough to evaluate. A `live` key requires credits on the account.',
+        body: 'Create an account and issue an API key from settings. New accounts start with a $0 balance and there are no trial credits: every request, whatever the key, is billed from your credit balance and returns `402 insufficient_credits` while it is empty. Add credit from $5; your first top-up of $5 or more gets a one-time $5 bonus. A `test` key is free to create and rate limited; a `live` key requires a payment on the account.',
       },
       {
         heading: 'Make a request',
@@ -90,7 +90,7 @@ response = client.chat.completions.create(
       },
       {
         heading: 'POST /v1/embeddings',
-        body: 'OpenAI-compatible embeddings, proxied to the owning provider. Model IDs must be namespaced (for example `openai/text-embedding-3-small`) — an unroutable model returns a 400 naming the supported prefixes rather than guessing. Embeddings are forwarded at cost and are not currently metered through the credit ledger.',
+        body: 'OpenAI-compatible embeddings, proxied to the owning provider. Model IDs must be namespaced (for example `openai/text-embedding-3-small`) — an unroutable model returns a 400 naming the supported prefixes rather than guessing. Embeddings are metered: each call is billed per input token and deducted from your credit balance, like chat requests.',
       },
       {
         heading: 'POST /v1/completions',
@@ -192,15 +192,90 @@ response = client.chat.completions.create(
     sections: [
       {
         heading: 'Environments',
-        body: '`test` and `development` keys are free and rate limited — enough to evaluate the API without a card. `live` and `staging` keys require a payment signal on the account.',
+        body: '`test` and `development` keys are free to create and rate limited. `live` and `staging` keys require a payment signal on the account (a completed top-up of $5 or more). The key environment does not change billing: every request is paid from the account’s credit balance, so a new account with a $0 balance needs a top-up before its first successful request.',
       },
       {
         heading: 'Why live keys require payment',
-        body: 'Free API keys are farmable, and a farmed key table makes every account metric meaningless. Requiring credits before issuing a live key is the cheapest filter that a bot cannot manufacture. If you hit this, top up and retry — or use a `test` key, which stays free.',
+        body: 'Free API keys are farmable, and a farmed key table makes every account metric meaningless. Requiring credits before issuing a live key is the cheapest filter that a bot cannot manufacture. If you hit this, top up and retry, or create a `test` key, which is free to issue (its requests are still billed from your balance).',
       },
       {
         heading: 'Credits',
-        body: 'Credits are purchased through Stripe checkout with a $5 minimum. They are granted as soon as the payment settles; if the confirmation is slow, reloading the success page reconciles it immediately.',
+        body: 'New accounts start at $0; there are no trial credits. Credits are purchased through Stripe checkout with a $5 minimum. Your first top-up of $5 or more gets a one-time $5 bonus. Credits are granted as soon as the payment settles; if the confirmation is slow, reloading the success page reconciles it immediately.',
+      },
+    ],
+  },
+  {
+    slug: 'spend-tracking',
+    title: 'Tracking spend',
+    description: 'Check your balance, see the cost of each request, tag calls and export a signed usage report.',
+    category: 'Billing',
+    order: 2,
+    sections: [
+      {
+        heading: 'GET /user/balance',
+        body: 'Your spendable balance in US dollars (1 credit = $1). Authenticate with any of your API keys; the examples on this page read it from `GATEWAYZ_API_KEY` (for example `export GATEWAYZ_API_KEY=gw_live_...your-key...`). The response carries `credits` (the balance), `status` and `user_id`.',
+        code: {
+          language: 'bash',
+          content: `curl ${BASE}/user/balance \\
+  -H "Authorization: Bearer $GATEWAYZ_API_KEY"
+
+# {"api_key": "gw_live_ab...", "credits": 12.48, "status": "active", "user_id": 123}`,
+        },
+      },
+      {
+        heading: 'Cost of each request',
+        body: 'A non-streaming `/v1/chat/completions` response includes a `gateway_usage` object next to `usage`: `cost_usd` is what the request cost your balance, `tokens_charged` the tokens billed and `request_ms` the time spent in the gateway.',
+        code: {
+          language: 'json',
+          content: `"gateway_usage": {
+  "tokens_charged": 1834,
+  "request_ms": 2210,
+  "cost_usd": 0.004125
+}`,
+        },
+      },
+      {
+        heading: 'Tag requests with x-gatewayz-tag',
+        body: 'Send an `x-gatewayz-tag` header on `/v1/chat/completions` to attribute the call to a project, customer, job or experiment. Up to 128 characters from `A-Z a-z 0-9 . _ : / @ = -`. An invalid tag is dropped and the request still runs, untagged.',
+        code: {
+          language: 'bash',
+          content: `curl ${BASE}/v1/chat/completions \\
+  -H "Authorization: Bearer $GATEWAYZ_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -H "x-gatewayz-tag: project-alpha" \\
+  -d '{"model": "anthropic/claude-sonnet-4-6", "messages": [{"role": "user", "content": "Hello"}]}'`,
+        },
+      },
+      {
+        heading: 'GET /v1/usage',
+        body: 'Usage rolled up by tag, newest activity first. Optional `tag` narrows to one tag; optional `since` (ISO-8601, epoch seconds or epoch milliseconds) bounds the window. Each row has `tag`, `calls`, `failed`, `input_tokens`, `output_tokens`, `cost_usd`, `first_at` and `last_at`. Failed calls are counted separately and not included in the token and cost totals. Untagged traffic is not listed here. `measured: false` with an empty `data` list means no tagged usage was found; a 503 means the rollup could not run, which is not the same as zero.',
+        code: {
+          language: 'bash',
+          content: `curl "${BASE}/v1/usage?tag=project-alpha&since=2026-11-01T00:00:00Z" \\
+  -H "Authorization: Bearer $GATEWAYZ_API_KEY"
+
+# {"object": "list", "tag": "project-alpha", "since": "2026-11-01T00:00:00+00:00",
+#  "data": [{"tag": "project-alpha", "calls": 42, "failed": 1, "input_tokens": 51200,
+#            "output_tokens": 9100, "cost_usd": 0.31, "first_at": "...", "last_at": "..."}],
+#  "measured": true}`,
+        },
+      },
+      {
+        heading: 'GET /v1/usage/export — signed usage report',
+        body: 'The same rollup (same `tag` and `since` parameters), signed with Ed25519 so a third party can verify it offline. The response body is the exact bytes that were signed; the signature travels in the `x-gatewayz-signature` header (base64), with `x-gatewayz-key-id` and `x-gatewayz-alg`. Do not re-serialize the JSON before verifying. The public key is at `GET /v1/usage/export/key`, which needs no authentication.',
+        code: {
+          language: 'bash',
+          content: `# Save the body and headers exactly as received
+curl -sD headers.txt -o usage.json "${BASE}/v1/usage/export?tag=project-alpha" \\
+  -H "Authorization: Bearer $GATEWAYZ_API_KEY"
+
+# Fetch the verifying key (no auth): {"alg": "...", "key_id": "...", "public_key": "<base64>"}
+curl ${BASE}/v1/usage/export/key`,
+        },
+      },
+      {
+        heading: 'Per-key request limits',
+        body: 'Each API key can carry an optional request limit, set in Settings > Keys. It counts requests, not dollars: one large request costs more than one small request but uses the same single unit of the limit. When the limit is used up the key returns `402 request_cap_exhausted`. To bound dollar spend, keep only the balance you are prepared to spend on the account.',
       },
     ],
   },
@@ -217,7 +292,7 @@ response = client.chat.completions.create(
       },
       {
         heading: '402 — payment required',
-        body: 'Retrying will not help until something changes on the account. `insufficient_credits`: no credits on the account, or you asked for a live key without them — the response body names the free alternative. `request_cap_exhausted`: the key has spent the cap set on it; raise the cap or use another key.',
+        body: 'Retrying will not help until something changes on the account. `insufficient_credits`: no credits on the account, or you asked for a live key without them — the response body names the free alternative. `request_cap_exhausted`: the key has used the request limit set on it (a count of requests, not a dollar amount); raise the limit or use another key.',
       },
       {
         heading: '429 — rate limited',

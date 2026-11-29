@@ -245,7 +245,7 @@ async function handleHttpError(
       if (rawMessage.includes('trial has expired') || rawMessage.includes('insufficient credits')) {
         const creditsError = new ApiError(
           'API_PAYMENT_REQUIRED',
-          'Trial credits have been used up. You can still use FREE models! Look for models with the "FREE" badge, or add credits to use premium models.',
+          'Your credit balance is empty. You can still use FREE models! Look for models with the "FREE" badge, or add credits to use premium models.',
           { statusCode: 400, requestId: appError.requestId }
         );
         return throwWithAppError(creditsError);
