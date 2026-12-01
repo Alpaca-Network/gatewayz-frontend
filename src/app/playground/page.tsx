@@ -19,6 +19,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Slider } from '@/components/ui/slider';
 import { Label } from '@/components/ui/label';
 import { ReasoningDisplay } from '@/components/chat-v2/reasoning-display';
+import { ProviderTopupNotice } from '@/components/chat-v2/ProviderTopupNotice';
 import { streamChatResponse } from '@/lib/streaming/stream-chat';
 import { fromUnknown, getUserMessage } from '@/lib/errors';
 import { usePrivy } from '@privy-io/react-auth';
@@ -60,6 +61,13 @@ export default function PlaygroundPage() {
   const [currentReasoning, setCurrentReasoning] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  // Set when the last send failed because our provider account for the model is
+  // out of credit: shows the "ping the team" notice.
+  const [providerOutage, setProviderOutage] = useState<{
+    message: string;
+    provider?: string;
+    model?: string;
+  } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -111,6 +119,7 @@ export default function PlaygroundPage() {
 
     setMessages((prev) => [...prev, userMessage]);
     setInput('');
+    setProviderOutage(null);
     setLoading(true);
     setCurrentContent('');
     setCurrentReasoning('');
@@ -156,9 +165,17 @@ export default function PlaygroundPage() {
       console.error('Error sending message:', error);
 
       // Friendly copy only — raw error text stays in telemetry/console.
+      const appError = fromUnknown(error);
+      if (appError.code === 'PROVIDER_OUT_OF_CREDIT') {
+        setProviderOutage({
+          message: getUserMessage(appError),
+          provider: typeof appError.details?.provider === 'string' ? appError.details.provider : undefined,
+          model: typeof appError.details?.model === 'string' ? appError.details.model : selectedModel,
+        });
+      }
       toast({
         title: 'Error',
-        description: getUserMessage(fromUnknown(error)),
+        description: getUserMessage(appError),
         variant: 'destructive',
       });
     } finally {
@@ -413,6 +430,13 @@ export default function PlaygroundPage() {
                       </div>
                     )}
                   </div>
+                </div>
+              )}
+
+              {providerOutage && !loading && (
+                <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-sm text-destructive max-w-2xl">
+                  <p className="mb-0">{providerOutage.message}</p>
+                  <ProviderTopupNotice provider={providerOutage.provider} model={providerOutage.model} />
                 </div>
               )}
 

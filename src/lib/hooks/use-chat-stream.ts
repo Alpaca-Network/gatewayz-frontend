@@ -654,6 +654,10 @@ export function useChatStream() {
                             requestId: appError.requestId,
                             retryAfterSeconds: appError.retryAfterSeconds,
                             rateLimitScope: appError.rateLimitScope,
+                            // Provider/model for the "ping the team" button on a
+                            // provider-out-of-credit error (from the backend body).
+                            provider: typeof appError.details?.provider === 'string' ? appError.details.provider : undefined,
+                            model: typeof appError.details?.model === 'string' ? appError.details.model : undefined,
                         },
                     }];
                 });

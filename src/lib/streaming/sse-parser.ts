@@ -7,7 +7,7 @@
 
 import type { ParsedSSEData } from './types';
 import { StreamingError } from './errors';
-import { classifySseError } from '@/lib/errors';
+import { classifySseError, isProviderOutOfCreditError } from '@/lib/errors';
 
 /**
  * Convert various input types to plain text.
@@ -364,9 +364,17 @@ function checkForError(data: Record<string, unknown>): ParsedSSEData | null {
   const requestId = info.requestId ?? (typeof data.request_id === 'string' ? data.request_id : undefined);
   const errorType = (info.errorType || topLevelErrorType || info.type || '').toLowerCase();
 
-  // New backend contract: known error_type values get dedicated copy.
-  if (KNOWN_SSE_ERROR_TYPES.has(errorType)) {
-    const appError = classifySseError({ error_type: errorType, request_id: requestId });
+  // New backend contract: known error_type values get dedicated copy. A
+  // provider-out-of-credit chunk carries action.type = "notify_admins" plus
+  // the provider/model the "ping the team" button reports.
+  if (KNOWN_SSE_ERROR_TYPES.has(errorType) || isProviderOutOfCreditError(errorObj)) {
+    const appError = classifySseError({
+      error_type: errorType,
+      request_id: requestId,
+      action: errorObj.action,
+      provider: typeof errorObj.provider === 'string' ? errorObj.provider : undefined,
+      model: typeof errorObj.model === 'string' ? errorObj.model : undefined,
+    });
     return toSafeError(appError, { type: errorType, code: info.code, requestId, rawMessage: info.rawMessage });
   }
 

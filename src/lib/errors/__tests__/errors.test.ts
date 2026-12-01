@@ -279,7 +279,8 @@ describe('classifyApiError', () => {
 describe('classifySseError (SSE error_type → user copy)', () => {
   const sseCases: Array<{ errorType: string; expected: RegExp; retryable: boolean }> = [
     { errorType: 'rate_limit_error', expected: /busy right now/i, retryable: true },
-    { errorType: 'capacity_error', expected: /at capacity/i, retryable: true },
+    // capacity_error = our provider account is out of credit: terminal, "team notified".
+    { errorType: 'capacity_error', expected: /provider account is out of credit/i, retryable: false },
     { errorType: 'provider_error', expected: /model had a problem responding.*not charged/i, retryable: true },
     { errorType: 'timeout_error', expected: /model had a problem responding.*not charged/i, retryable: true },
     { errorType: 'not_found_error', expected: /isn't available/i, retryable: false },

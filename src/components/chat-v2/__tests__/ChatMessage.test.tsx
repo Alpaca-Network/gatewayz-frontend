@@ -139,6 +139,7 @@ jest.mock('lucide-react', () => ({
   ThumbsDown: () => <span data-testid="thumbs-down-icon">ThumbsDown</span>,
   Share: () => <span data-testid="share-icon">Share</span>,
   MoreHorizontal: () => <span data-testid="more-icon">More</span>,
+  BellRing: () => <span data-testid="bell-ring-icon">BellRing</span>,
 }));
 
 describe('ChatMessage', () => {
@@ -700,5 +701,26 @@ describe('ChatMessage', () => {
       // Should now show the indicator (proves comparison function works)
       expect(screen.getByText('Response stopped')).toBeInTheDocument();
     });
+  });
+});
+
+describe('ChatMessage — provider out of credit', () => {
+  it('offers "Ping the team" instead of "Add credits" or "Try again"', () => {
+    render(
+      <ChatMessage
+        role="assistant"
+        content=""
+        model="anthropic/claude-sonnet-5"
+        hasError
+        error="This model's provider account is out of credit. The Gatewayz team has been notified."
+        errorInfo={{ code: 'PROVIDER_OUT_OF_CREDIT', retryable: false, provider: 'anthropic' }}
+        onRetry={() => {}}
+      />
+    );
+    expect(screen.getByText(/The Gatewayz team has been notified/)).toBeInTheDocument();
+    expect(screen.getByTestId('provider-topup-notice')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /ping the team to top it up/i })).toBeInTheDocument();
+    expect(screen.queryByText('Add credits')).not.toBeInTheDocument();
+    expect(screen.queryByText('Try again')).not.toBeInTheDocument();
   });
 });
