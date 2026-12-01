@@ -16,6 +16,7 @@ import remarkGfm from 'remark-gfm';
 import { shortenModelName } from '@/lib/utils';
 import { ChatTimer } from './ChatTimer';
 import { SafeMarkdownImage } from '@/components/markdown/safe-markdown-image';
+import { ProviderTopupNotice } from './ProviderTopupNotice';
 
 // Lazy load heavy components - enable SSR to prevent hydration mismatch
 const ReactMarkdown = dynamic(() => import('react-markdown'), { ssr: true });
@@ -32,6 +33,9 @@ export interface ChatErrorInfo {
   requestId?: string;
   retryAfterSeconds?: number;
   rateLimitScope?: 'upstream' | 'gateway';
+  /** Backend provider slug / model id, set on PROVIDER_OUT_OF_CREDIT errors. */
+  provider?: string;
+  model?: string;
 }
 
 /** Live rate-limit retry state while the stream layer waits out Retry-After. */
@@ -125,15 +129,18 @@ const RETRYABLE_ERROR_CODES = new Set([
 ]);
 
 // Error display: friendly copy plus an action matched to the error kind —
-// sign in (auth), add credits (402), renew (inactive subscription), or retry.
+// sign in (auth), add credits (402), renew (inactive subscription), ping the
+// team (our provider account is out of credit), or retry.
 // Shows the backend request ID subtly so support can trace the failure.
 const ErrorDisplay = ({
   error,
   errorInfo,
+  model,
   onRetry,
 }: {
   error: string;
   errorInfo?: ChatErrorInfo;
+  model?: string;
   onRetry?: () => void;
 }) => {
   const { login } = usePrivy();
@@ -142,16 +149,21 @@ const ErrorDisplay = ({
   const showSignIn = code ? AUTH_ERROR_CODES.has(code) : isAuthError(error);
   const showAddCredits = code === 'API_PAYMENT_REQUIRED';
   const showRenew = code === 'SUBSCRIPTION_INACTIVE';
+  const showTopupPing = code === 'PROVIDER_OUT_OF_CREDIT';
   const showRetry =
     !!onRetry &&
     !showSignIn &&
     !showAddCredits &&
     !showRenew &&
+    !showTopupPing &&
     (errorInfo?.retryable || (code ? RETRYABLE_ERROR_CODES.has(code) : isRateLimitError(error)));
 
   return (
     <div className="mt-2 p-3 bg-destructive/10 border border-destructive/20 rounded text-sm text-destructive">
       <p className="mb-0">{error}</p>
+      {showTopupPing && (
+        <ProviderTopupNotice provider={errorInfo?.provider} model={errorInfo?.model ?? model} />
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {showSignIn && (
           <Button
@@ -463,7 +475,7 @@ export const ChatMessage = memo<ChatMessageProps>(
 
             {/* Error display */}
             {hasError && error && (
-              <ErrorDisplay error={error} errorInfo={errorInfo} onRetry={onRetry} />
+              <ErrorDisplay error={error} errorInfo={errorInfo} model={model} onRetry={onRetry} />
             )}
 
             {/* Rate-limit auto-retry countdown (stream layer is waiting to retry) */}

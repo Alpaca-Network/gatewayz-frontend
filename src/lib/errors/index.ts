@@ -30,6 +30,7 @@ export type ErrorCode =
   | 'API_RATE_LIMITED'
   | 'API_UPSTREAM_RATE_LIMITED'
   | 'SUBSCRIPTION_INACTIVE'
+  | 'PROVIDER_OUT_OF_CREDIT'
   // Chat errors
   | 'CHAT_SESSION_ERROR'
   | 'CHAT_MESSAGE_ERROR'
@@ -61,6 +62,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   API_RATE_LIMITED: "You're sending requests too quickly. Please wait a moment and try again.",
   API_UPSTREAM_RATE_LIMITED: 'This model is busy right now — retrying shortly. You can also try another model.',
   SUBSCRIPTION_INACTIVE: 'Your subscription is inactive. Renew it to keep using this feature.',
+  PROVIDER_OUT_OF_CREDIT: "This model's provider account is out of credit. The Gatewayz team has been notified.",
   // Chat
   CHAT_SESSION_ERROR: 'Failed to manage chat session.',
   CHAT_MESSAGE_ERROR: 'Failed to send message.',
@@ -187,6 +189,7 @@ type ApiErrorCode = Extract<
   | 'API_RATE_LIMITED'
   | 'API_UPSTREAM_RATE_LIMITED'
   | 'SUBSCRIPTION_INACTIVE'
+  | 'PROVIDER_OUT_OF_CREDIT'
 >;
 
 export class ApiError extends AppError {
@@ -524,6 +527,19 @@ export function classifyApiError(
     return finalize(new ApiError('API_RATE_LIMITED', message, { statusCode: status }));
   }
 
+  // Our provider account for this model is out of credit (backend sends
+  // error.action.type = "notify_admins"; older backends: 402 + PROVIDER_ERROR).
+  // Not the user's balance — the UI offers "Ping the team" instead of "Add credits".
+  if (isProviderOutOfCreditError(errorObj) || (status === 402 && backendCode?.toUpperCase() === 'PROVIDER_ERROR')) {
+    return finalize(
+      new ApiError('PROVIDER_OUT_OF_CREDIT', ERROR_MESSAGES.PROVIDER_OUT_OF_CREDIT, {
+        statusCode: status,
+        retryable: false,
+        details: providerDetails(errorObj),
+      })
+    );
+  }
+
   // 402 — insufficient credits. The UI attaches an "Add credits" CTA to this code.
   if (status === 402) {
     return finalize(new ApiError('API_PAYMENT_REQUIRED', ERROR_MESSAGES.API_PAYMENT_REQUIRED, { statusCode: status }));
@@ -569,6 +585,34 @@ export function classifyApiError(
   // Shape 5 / unrecognized body / no body at all — classify by status only.
   const code = statusToErrorCode(status);
   return finalize(buildFromCode(code, ERROR_MESSAGES[code] + formatRetryAfter(retryAfter), status));
+}
+
+/** The backend's machine-readable "ping the team" hint for a provider account out of credit. */
+export const NOTIFY_ADMINS_ACTION = 'notify_admins';
+
+/** True when a backend error object carries `action.type === "notify_admins"`. */
+export function isProviderOutOfCreditError(errorObj: unknown): boolean {
+  if (!errorObj || typeof errorObj !== 'object') return false;
+  const action = (errorObj as Record<string, unknown>).action;
+  return (
+    !!action &&
+    typeof action === 'object' &&
+    (action as Record<string, unknown>).type === NOTIFY_ADMINS_ACTION
+  );
+}
+
+/** Provider slug and model id from a backend error object, for the top-up ping. */
+function providerDetails(errorObj?: Record<string, unknown>): Record<string, unknown> | undefined {
+  if (!errorObj) return undefined;
+  const ctx =
+    errorObj.context && typeof errorObj.context === 'object'
+      ? (errorObj.context as Record<string, unknown>)
+      : {};
+  const pick = (...values: unknown[]) => values.find((v): v is string => typeof v === 'string' && v.length > 0);
+  const provider = pick(ctx.provider, errorObj.provider);
+  const model = pick(ctx.requested_model, errorObj.model);
+  if (!provider && !model) return undefined;
+  return { ...(provider ? { provider } : {}), ...(model ? { model } : {}) };
 }
 
 function readRetryAfterFromBody(b: Record<string, unknown>): number | undefined {
@@ -626,10 +670,12 @@ const SSE_ERROR_TYPE_MAP: Record<string, { code: ErrorCode; message: string; ret
     message: 'This model is busy right now. Please try again shortly, or switch to another model.',
     retryable: true,
   },
+  // The backend emits capacity_error only when OUR provider account for the
+  // model is out of credit (chat_streaming.py): terminal, not "try again".
   capacity_error: {
-    code: 'CHAT_MODEL_ERROR',
-    message: 'This model is at capacity right now. Please try again shortly, or switch to another model.',
-    retryable: true,
+    code: 'PROVIDER_OUT_OF_CREDIT',
+    message: ERROR_MESSAGES.PROVIDER_OUT_OF_CREDIT,
+    retryable: false,
   },
   provider_error: {
     code: 'CHAT_STREAM_ERROR',
@@ -669,8 +715,14 @@ export function classifySseError(chunk: {
   code?: string;
   message?: string;
   request_id?: string;
+  /** The error object's `action` (e.g. `{ type: "notify_admins" }`). */
+  action?: unknown;
+  provider?: string;
+  model?: string;
 }): AppError {
-  const key = (chunk.error_type || chunk.type || chunk.code || '').toLowerCase();
+  const key = isProviderOutOfCreditError({ action: chunk.action })
+    ? 'capacity_error'
+    : (chunk.error_type || chunk.type || chunk.code || '').toLowerCase();
   const mapped = SSE_ERROR_TYPE_MAP[key];
 
   const entry = mapped ?? {
@@ -685,7 +737,11 @@ export function classifySseError(chunk: {
   } else if (entry.code === 'CHAT_STREAM_ERROR' || entry.code === 'CHAT_MODEL_ERROR') {
     err = new ChatError(entry.code, entry.message, { retryable: entry.retryable });
   } else {
-    err = new ApiError(entry.code as ApiErrorCode, entry.message, { retryable: entry.retryable });
+    const details =
+      entry.code === 'PROVIDER_OUT_OF_CREDIT'
+        ? providerDetails({ provider: chunk.provider, model: chunk.model })
+        : undefined;
+    err = new ApiError(entry.code as ApiErrorCode, entry.message, { retryable: entry.retryable, details });
   }
   if (chunk.request_id) err.requestId = chunk.request_id;
   return err;
