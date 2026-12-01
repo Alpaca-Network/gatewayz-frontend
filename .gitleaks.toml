@@ -1,0 +1,15 @@
+# Gitleaks config: the default rules plus Gatewayz's own key format.
+# Gatewayz API keys (gw_live_/gw_test_) are not known to GitHub secret scanning
+# or to gitleaks' defaults; in 2026-12 leaked owner keys sat unflagged in public
+# history for a year. Never allowlist a real key here: rotate it instead.
+title = "gatewayz"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "gatewayz-api-key"
+description = "Gatewayz API key"
+regex = '''\bgw_(?:live|test)_[A-Za-z0-9_-]{20,}'''
+keywords = ["gw_live_", "gw_test_"]
+tags = ["key", "gatewayz"]
