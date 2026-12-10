@@ -89,9 +89,18 @@ function getRedisConfig(): { url: string; options: RedisOptions } | RedisOptions
   };
 }
 
-// Redis configuration from environment variables (only on server)
+/**
+ * Redis is optional. It is used only when REDIS_URL or REDIS_HOST is set.
+ * With neither set, no client is created and no connection is attempted:
+ * callers get null and use their in-memory fallbacks.
+ */
+export function isRedisConfigured(): boolean {
+  return Boolean(process.env.REDIS_URL || process.env.REDIS_HOST);
+}
+
+// Redis configuration from environment variables (only on server, only when configured)
 let REDIS_CONFIG: ReturnType<typeof getRedisConfig> | null = null;
-if (typeof window === 'undefined') {
+if (typeof window === 'undefined' && isRedisConfigured()) {
   REDIS_CONFIG = getRedisConfig();
 }
 
