@@ -365,3 +365,30 @@ describe('Redis Client Helper Functions', () => {
     });
   });
 });
+
+describe('Redis is optional', () => {
+  const saved = { ...process.env };
+  afterEach(() => {
+    process.env = { ...saved };
+    jest.resetModules();
+  });
+
+  test('no client and no connection attempt when Redis is not configured', () => {
+    delete process.env.REDIS_URL;
+    delete process.env.REDIS_HOST;
+    jest.isolateModules(() => {
+      const mod = require('../redis-client');
+      expect(mod.isRedisConfigured()).toBe(false);
+      expect(mod.getRedisClient()).toBeNull();
+    });
+  });
+
+  test('configured when REDIS_URL or REDIS_HOST is set', () => {
+    delete process.env.REDIS_URL;
+    process.env.REDIS_HOST = 'redis.internal.example';
+    jest.isolateModules(() => {
+      const mod = require('../redis-client');
+      expect(mod.isRedisConfigured()).toBe(true);
+    });
+  });
+});
