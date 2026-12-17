@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { FreeModelsBanner } from '../free-models-banner';
 import * as api from '@/lib/api';
 import * as tierUtils from '@/lib/tier-utils';
@@ -7,6 +7,7 @@ import * as useMobileHook from '@/hooks/use-mobile';
 
 // Mock the getUserData function
 jest.mock('@/lib/api', () => ({
+  USER_DATA_UPDATED_EVENT: 'gatewayz-user-updated',
   getUserData: jest.fn(),
 }));
 
@@ -388,6 +389,27 @@ describe('FreeModelsBanner', () => {
       // Mobile banner should show "Credits used" for 0 credits
       expect(screen.getByText(/Credits used/)).toBeInTheDocument();
       expect(screen.getByText(/FREE models available/)).toBeInTheDocument();
+    });
+  });
+
+  describe('balance updates after page load', () => {
+    it('hides "No credits" once a top-up is saved, without a reload', () => {
+      mockGetUserTier.mockReturnValue('basic');
+      mockGetUserData.mockReturnValue({ user_id: '1', credits: 0, total_credits: 0 } as unknown as api.UserData);
+      render(<FreeModelsBanner />);
+      expect(screen.getByText(/No credits on your account/)).toBeInTheDocument();
+
+      mockGetUserData.mockReturnValue({ user_id: '1', credits: 10, total_credits: 10 } as unknown as api.UserData);
+      act(() => { window.dispatchEvent(new Event('gatewayz-user-updated')); });
+
+      expect(screen.queryByText(/No credits on your account/)).not.toBeInTheDocument();
+    });
+
+    it('uses total_credits over the legacy credits field', () => {
+      mockGetUserTier.mockReturnValue('basic');
+      mockGetUserData.mockReturnValue({ user_id: '1', credits: 0, total_credits: 12 } as unknown as api.UserData);
+      render(<FreeModelsBanner />);
+      expect(screen.queryByText(/No credits on your account/)).not.toBeInTheDocument();
     });
   });
 });

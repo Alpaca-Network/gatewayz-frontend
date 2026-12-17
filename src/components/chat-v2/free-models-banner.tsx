@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Sparkles, X } from "lucide-react";
-import { getUserData } from '@/lib/api';
+import { getUserData, USER_DATA_UPDATED_EVENT } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import { getUserTier } from '@/lib/tier-utils';
@@ -17,33 +17,52 @@ export function FreeModelsBanner() {
   const isMobile = useIsMobile();
 
   useEffect(() => {
-    // Check if user has dismissed the banner recently (expires after 24 hours)
-    const dismissedTimestamp = localStorage.getItem(BANNER_DISMISSED_KEY);
-    if (dismissedTimestamp) {
-      const dismissed = parseInt(dismissedTimestamp);
-      const oneDayAgo = Date.now() - (24 * 60 * 60 * 1000);
-      if (dismissed > oneDayAgo) {
-        return; // Still within 24 hours of dismissal
+    const evaluate = () => {
+      // Check if user has dismissed the banner recently (expires after 24 hours)
+      const dismissedTimestamp = localStorage.getItem(BANNER_DISMISSED_KEY);
+      if (dismissedTimestamp) {
+        const dismissed = parseInt(dismissedTimestamp);
+        const oneDayAgo = Date.now() - (24 * 60 * 60 * 1000);
+        if (dismissed > oneDayAgo) {
+          setShowBanner(false);
+          return; // Still within 24 hours of dismissal
+        }
       }
-    }
 
-    const userData = getUserData();
-    if (!userData) {
-      return;
-    }
+      const userData = getUserData();
+      if (!userData) {
+        setShowBanner(false);
+        return;
+      }
 
-    // Pro/Max users should never see this banner - they have active subscriptions
-    const userTier = getUserTier(userData);
-    if (userTier === 'pro' || userTier === 'max') {
-      return;
-    }
+      // Pro/Max users should never see this banner - they have active subscriptions
+      const userTier = getUserTier(userData);
+      if (userTier === 'pro' || userTier === 'max') {
+        setShowBanner(false);
+        return;
+      }
 
-    // Show banner if user has $5 or fewer credits (low/expired trial).
-    // 1 credit = $1 (see format-credits.ts) — no cents conversion.
-    if (userData.credits <= 5) {
-      setCredits(userData.credits); // Raw credit value from DB
-      setShowBanner(true);
-    }
+      // Show banner if user has $5 or fewer credits (low/expired trial).
+      // 1 credit = $1 (see format-credits.ts) — no cents conversion.
+      // total_credits (allowance + purchased) is authoritative; credits is the legacy mirror.
+      const balance = userData.total_credits ?? userData.credits ?? 0;
+      if (balance <= 5) {
+        setCredits(balance);
+        setShowBanner(true);
+      } else {
+        setShowBanner(false);
+      }
+    };
+
+    evaluate();
+    // Re-check when the balance is refreshed (header poll, top-up, post-chat) so a
+    // top-up hides "No credits on your account" without a page reload.
+    window.addEventListener(USER_DATA_UPDATED_EVENT, evaluate);
+    window.addEventListener('storage', evaluate);
+    return () => {
+      window.removeEventListener(USER_DATA_UPDATED_EVENT, evaluate);
+      window.removeEventListener('storage', evaluate);
+    };
   }, []);
 
   const handleDismiss = () => {

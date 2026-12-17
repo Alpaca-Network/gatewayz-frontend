@@ -12,6 +12,7 @@ const mockGetUserData = jest.fn();
 
 // Mock the api module BEFORE importing the store
 jest.mock('@/lib/api', () => ({
+  USER_DATA_UPDATED_EVENT: 'gatewayz-user-updated',
   getApiKey: () => mockGetApiKey(),
   getUserData: () => mockGetUserData(),
 }));
@@ -179,6 +180,56 @@ describe('useAuthStore', () => {
 
       // Assert
       expect(useAuthStore.getState().error).toBeNull();
+    });
+  });
+
+  describe('balance sync from localStorage', () => {
+    const apiKey = 'test-api-key-123';
+    const user = (credits: number) => ({ user_id: 1, api_key: apiKey, credits, total_credits: credits });
+
+    it('adopts a top-up saved after page load (user-updated event)', () => {
+      mockGetApiKey.mockReturnValue(apiKey);
+      mockGetUserData.mockReturnValue(user(0));
+      const { useAuthStore } = require('../auth-store');
+      expect(useAuthStore.getState().userData.total_credits).toBe(0);
+
+      mockGetUserData.mockReturnValue(user(10));
+      window.dispatchEvent(new Event('gatewayz-user-updated'));
+
+      expect(useAuthStore.getState().userData.total_credits).toBe(10);
+    });
+
+    it('adopts a balance saved in another tab (storage event)', () => {
+      mockGetApiKey.mockReturnValue(apiKey);
+      mockGetUserData.mockReturnValue(user(0));
+      const { useAuthStore } = require('../auth-store');
+
+      mockGetUserData.mockReturnValue(user(5));
+      window.dispatchEvent(new Event('storage'));
+
+      expect(useAuthStore.getState().userData.total_credits).toBe(5);
+    });
+
+    it('never signs in a guest from stored data', () => {
+      const { useAuthStore } = require('../auth-store');
+      mockGetApiKey.mockReturnValue(apiKey);
+      mockGetUserData.mockReturnValue(user(10));
+      window.dispatchEvent(new Event('gatewayz-user-updated'));
+
+      expect(useAuthStore.getState().isAuthenticated).toBe(false);
+      expect(useAuthStore.getState().userData).toBeNull();
+    });
+
+    it('ignores stored data that belongs to a different key', () => {
+      mockGetApiKey.mockReturnValue(apiKey);
+      mockGetUserData.mockReturnValue(user(0));
+      const { useAuthStore } = require('../auth-store');
+
+      mockGetApiKey.mockReturnValue('other-key');
+      mockGetUserData.mockReturnValue(user(99));
+      window.dispatchEvent(new Event('gatewayz-user-updated'));
+
+      expect(useAuthStore.getState().userData.total_credits).toBe(0);
     });
   });
 });

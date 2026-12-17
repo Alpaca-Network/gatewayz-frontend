@@ -27,10 +27,10 @@ export function GetCreditsButton() {
         return false; // Button should be hidden
       }
 
-      // Hide button for users with credits (credits are stored in cents, 100 cents = $1)
-      // Consider users with more than $0.50 (50 cents) as having credits
-      const credits = userData.credits ?? 0;
-      if (credits > 50) {
+      // Hide button for users with credits. 1 credit = $1 (see format-credits.ts),
+      // not cents: users with more than $0.50 count as having credits.
+      const credits = userData.total_credits ?? userData.credits ?? 0;
+      if (credits > 0.5) {
         setShouldShow(false);
         return false; // Button should be hidden
       }

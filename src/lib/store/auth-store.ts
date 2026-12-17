@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { UserData, getApiKey, getUserData } from '@/lib/api';
+import { UserData, USER_DATA_UPDATED_EVENT, getApiKey, getUserData } from '@/lib/api';
 import { clearSessionCacheOnLogout } from '@/lib/session-cache';
 
 interface AuthState {
@@ -75,3 +75,23 @@ export const useAuthStore = create<AuthState>((set) => ({
   setLoading: (isLoading) => set({ isLoading }),
   setError: (error) => set({ error }),
 }));
+
+/**
+ * Keep the in-memory profile in step with localStorage. Balance refreshes
+ * (header poll, top-up page, post-chat refresh) write through saveUserData,
+ * which fires USER_DATA_UPDATED_EVENT; without this listener the store kept
+ * the balance from page load, so a user who topped up after signing in was
+ * still blocked by the chat's "Insufficient credits" check until a reload.
+ * Only the profile of the signed-in key is adopted: this never signs anyone in.
+ */
+export const syncUserDataFromStorage = (): void => {
+  const { apiKey, isAuthenticated } = useAuthStore.getState();
+  if (!isAuthenticated || !apiKey || getApiKey() !== apiKey) return;
+  const stored = getUserData();
+  if (stored) useAuthStore.setState({ userData: stored });
+};
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(USER_DATA_UPDATED_EVENT, syncUserDataFromStorage);
+  window.addEventListener('storage', syncUserDataFromStorage);
+}
