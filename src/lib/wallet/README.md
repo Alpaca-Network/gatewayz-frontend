@@ -57,3 +57,14 @@ The backend refuses linking with HTTP 451. `error.type` is `attestation_required
 (the account has not confirmed its eligibility yet) or `region_restricted`.
 `cardanoLinkRefusalOf` reads it; an unknown future 451 type is treated as
 region-restricted.
+
+## Payment keys (inference balance)
+
+`src/lib/inference-balance/` links a wallet's **payment key** instead of its
+stake key, because a vault position names its owner by payment key. It reuses
+`cip30.ts`, `cardano-network.ts` and the error helpers of `cardano-link-api.ts`,
+and calls `POST /auth/wallet/cardano/owner/nonce`, `POST /auth/wallet/cardano/owner/link`,
+`GET /inference-balance/owner-keys` and `DELETE /inference-balance/owner-keys/{key_hash}`.
+The page is Settings > Inference balance (`src/app/settings/inference-balance/page.tsx`),
+which exists only in builds with `NEXT_PUBLIC_INFERENCE_BALANCE_ENABLED=true`.
+

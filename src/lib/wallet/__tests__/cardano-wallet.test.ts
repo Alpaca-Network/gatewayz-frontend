@@ -135,7 +135,15 @@ describe('cardano network', () => {
   });
 
   it('knows each network id and stake address prefix', () => {
-    expect(cardanoNetworkConfig()).toEqual({ walletNetworkId: 1, stakeAddressPrefix: 'stake1u' });
-    expect(cardanoNetworkConfig('preprod')).toEqual({ walletNetworkId: 0, stakeAddressPrefix: 'stake_test1u' });
+    expect(cardanoNetworkConfig()).toEqual({
+      walletNetworkId: 1,
+      stakeAddressPrefix: 'stake1u',
+      paymentAddressPrefix: 'addr1',
+    });
+    expect(cardanoNetworkConfig('preprod')).toEqual({
+      walletNetworkId: 0,
+      stakeAddressPrefix: 'stake_test1u',
+      paymentAddressPrefix: 'addr_test1',
+    });
   });
 });
