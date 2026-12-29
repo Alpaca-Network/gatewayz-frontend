@@ -23,7 +23,7 @@ describe('ReleasesPage', () => {
 
       const dates = screen.getAllByTestId('card-title').map((el) => el.textContent ?? '');
       expect(dates.length).toBeGreaterThanOrEqual(5);
-      expect(dates[0]).toBe('September 15, 2026');
+      expect(dates[0]).toBe('November 29, 2026');
 
       const asTime = dates.map((d) => new Date(d).getTime());
       expect(asTime.every((t) => Number.isFinite(t))).toBe(true);

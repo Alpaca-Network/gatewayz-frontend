@@ -59,6 +59,59 @@ const TAG_CLASSES: Record<ChangeTag, string> = {
 
 const CHANGELOG: ChangelogRelease[] = [
   {
+    date: 'November 29, 2026',
+    summary: 'Errors you can act on, pricing that matches the bill, and docs that load without a script.',
+    entries: [
+      {
+        tag: 'API',
+        title: 'Errors use the familiar envelope',
+        body: 'Error responses now use the error object OpenAI-compatible clients already parse: a message, a type, the parameter at fault and a code. Asking for a model that does not exist returns model_not_found and points you to the model list.',
+      },
+      {
+        tag: 'API',
+        title: 'Looking up a single model works',
+        body: 'Fetching one model by its id from the models endpoint returns that model again, instead of failing.',
+      },
+      {
+        tag: 'Reliability',
+        title: 'Gateway status endpoint corrected',
+        body: 'The endpoint that reports each upstream gateway’s status was returning a server error on every call. It now answers normally.',
+      },
+      {
+        tag: 'Pricing',
+        title: 'The offer, stated once and everywhere the same',
+        body: 'New accounts start at a zero balance. The minimum top-up is five dollars, and a first top-up of five dollars or more gets a one-time five-dollar bonus. Embeddings are billed like any other request, and the docs now say so.',
+      },
+      {
+        tag: 'Pricing',
+        title: 'Grok 3 billed at the provider’s list price',
+        body: 'Grok 3 was billed at a placeholder rate. It is now billed at xAI’s published price.',
+      },
+      {
+        tag: 'App',
+        title: 'Prices no longer show as zero',
+        body: 'Several paid models showed a price of zero in the model list. The list now shows their real price per million tokens.',
+      },
+      {
+        tag: 'App',
+        title: 'Per-key limits are called request caps',
+        body: 'The per-key limit counts requests, not dollars, so the app now calls it a request cap.',
+      },
+      {
+        tag: 'Docs',
+        title: 'How to track your spend',
+        body: 'A new guide shows how to follow what each key and model costs you, with worked examples.',
+        href: 'https://beta.gatewayz.ai/docs/spend-tracking',
+        hrefLabel: 'Read the spend guide',
+      },
+      {
+        tag: 'Docs',
+        title: 'Docs are served prerendered',
+        body: 'Documentation pages now arrive as complete HTML, so they load faster and are readable by tools that do not run scripts.',
+      },
+    ],
+  },
+  {
     date: 'September 15, 2026',
     summary: 'Navigation cleanup.',
     entries: [
