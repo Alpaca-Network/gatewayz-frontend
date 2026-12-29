@@ -1,5 +1,17 @@
 import { addAmounts, compareAmounts } from '../amounts';
-import { apiVaultSource, readCycle, readPosition, readVault, VaultApiError } from '../api';
+import {
+  apiVaultSource,
+  readAiBalance,
+  readAuditEntry,
+  readCycle,
+  readLoan,
+  readMember,
+  readModel,
+  readOnboarding,
+  readPosition,
+  readVault,
+  VaultApiError,
+} from '../api';
 import { demoVaultSource } from '../demo-source';
 import { isVaultDashboardEnabled, vaultDataSourceName } from '../flag';
 import { vaultSource } from '../use-vault';
@@ -16,14 +28,18 @@ const ID = '0a'.repeat(16);
 const VAULT = {
   id: ID,
   name: 'A vault',
+  kind: 'deposit',
   curator: 'A curator',
+  risk: 'lower',
+  past_yield: { bps: 790, cycles: 6 },
   deposit_asset: 'USDM',
   status: 'open',
   strategy: 'Lent on a market.',
   total_deposits: '9007199254740993',
   cap: null,
   min_deposit: '100000000',
-  fees: { creator_bps: 1000, keeper_fee: '1000000', redemption_bps: 200 },
+  last_cycle_rate: { yield: '109590000', per: '100000000000' },
+  fees: { ai_bps: 300, creator_bps: 1000, keeper_fee: '1000000', redemption_bps: 200 },
   cycle: 4,
   cycle_ends_at: null,
 };
@@ -46,8 +62,10 @@ const POSITION = {
   status: 'active',
   withdrawing: '0',
   carried: '175095',
+  last_cycle_yield: '109590000',
   opened_at: null,
 };
+const BALANCE = { model: 'model-a', approx_requests: '9800', days_left: 12, full_bps: 6400, low: false };
 
 const ENV = { ...process.env };
 afterEach(() => {
@@ -85,14 +103,18 @@ describe('reading a vault', () => {
     expect(readVault(VAULT)).toEqual({
       id: ID,
       name: 'A vault',
+      kind: 'deposit',
       curator: 'A curator',
+      risk: 'lower',
+      pastYield: { bps: 790, cycles: 6 },
       depositAsset: 'USDM',
       status: 'open',
       strategy: 'Lent on a market.',
       totalDepositsMicros: '9007199254740993',
       capMicros: null,
       minDepositMicros: '100000000',
-      fees: { creatorBps: 1000, keeperFeeMicros: '1000000', redemptionBps: 200 },
+      lastCycleRate: { yieldMicros: '109590000', perMicros: '100000000000' },
+      fees: { aiBps: 300, creatorBps: 1000, keeperFeeMicros: '1000000', redemptionBps: 200 },
       cycle: 4,
       cycleEndsAt: null,
     });
@@ -104,14 +126,28 @@ describe('reading a vault', () => {
     ['a negative amount', { min_deposit: '-1' }],
     ['a cap that is not an amount', { cap: 'none' }],
     ['a status this page does not know', { status: 'frozen' }],
+    ['a kind this page does not know', { kind: 'stake' }],
+    ['no kind', { kind: undefined }],
+    ['a risk label this page does not know', { risk: 'none' }],
+    ['a past yield over no cycles', { past_yield: { bps: 790, cycles: 0 } }],
+    ['a past yield that is not whole', { past_yield: { bps: 7.9, cycles: 6 } }],
+    ['a past yield above 100% a year', { past_yield: { bps: 10001, cycles: 6 } }],
     ['a fee above 100%', { fees: { ...VAULT.fees, creator_bps: 10001 } }],
     ['a fee that is not whole', { fees: { ...VAULT.fees, redemption_bps: 2.5 } }],
     ['no fees', { fees: undefined }],
+    ['no fee on yield taken as AI', { fees: { ...VAULT.fees, ai_bps: undefined } }],
+    ['a last cycle rate on a deposit of nothing', { last_cycle_rate: { yield: '1', per: '0' } }],
+    ['a last cycle rate sent as numbers', { last_cycle_rate: { yield: 1, per: 100 } }],
     ['an id that is not hex', { id: '../positions' }],
     ['an empty name', { name: '' }],
     ['a cycle number sent as text', { cycle: '4' }],
   ])('refuses %s', (_name, change) => {
     expect(() => readVault({ ...VAULT, ...change })).toThrow(VaultApiError);
+  });
+
+  it('a vault may have no risk label and no past yield, and may be planned', () => {
+    const planned = readVault({ ...VAULT, risk: null, past_yield: null, last_cycle_rate: null, status: 'planned' });
+    expect(planned).toMatchObject({ risk: null, pastYield: null, lastCycleRate: null, status: 'planned' });
   });
 
   it.each([null, undefined, 'vault', [], 5])('refuses %p as a vault', (value) => {
@@ -140,12 +176,116 @@ describe('reading a cycle and a position', () => {
     ['a principal that is not an amount', { principal: 100 }],
     ['a vault id that is not hex', { vault_id: 'x' }],
     ['a missing withdrawal amount', { withdrawing: undefined }],
+    ['no last yield', { last_cycle_yield: undefined }],
   ])('refuses a position with %s', (_name, change) => {
     expect(() => readPosition({ ...POSITION, ...change })).toThrow(VaultApiError);
   });
 
   it('a position that takes no usage has no model', () => {
     expect(readPosition({ ...POSITION, inference_bps: 0, model: null }).model).toBeNull();
+  });
+});
+
+describe('reading an AI balance', () => {
+  it('reads it, and keeps the request count exact', () => {
+    expect(readAiBalance(BALANCE)).toEqual({ model: 'model-a', approxRequests: '9800', daysLeft: 12, fullBps: 6400, low: false });
+    expect(readAiBalance({ ...BALANCE, days_left: null }).daysLeft).toBeNull();
+  });
+
+  it.each([
+    ['a request count sent as a number', { approx_requests: 9800 }],
+    ['a level above 100%', { full_bps: 10001 }],
+    ['a low mark that is not yes or no', { low: 'no' }],
+    ['days that are not whole', { days_left: 1.5 }],
+    ['no model', { model: '' }],
+  ])('refuses %s', (_name, change) => {
+    expect(() => readAiBalance({ ...BALANCE, ...change })).toThrow(VaultApiError);
+  });
+});
+
+const ONBOARDING = {
+  steps: { eligible: 'done', terms: 'done', wallet: 'next', verification: 'not_needed', first_deposit: 'later', first_use: 'later' },
+  terms: { accepted_at: '2026-12-22T14:00:00Z', version: '1.0' },
+  wallet: null,
+  verification_above: '100000000000',
+  wallet_wait_hours: 24,
+  can_move_money: false,
+};
+const TERMS = { limit_bps: 8000, auto_repay_bps: 8500, penalty_bps: 100, close_bps: 7000, warn_at_bps: [8200, 8400], interest_bps: 1200 };
+const LOAN = { pledged: '100000000000', debt: '10000000000', terms: TERMS, interest_from_yield: true, last_cycle: null };
+
+describe('reading the getting-started state', () => {
+  it('reads every step and the facts beside them', () => {
+    expect(readOnboarding(ONBOARDING)).toEqual({
+      steps: { eligible: 'done', terms: 'done', wallet: 'next', verification: 'not_needed', first_deposit: 'later', first_use: 'later' },
+      terms: { acceptedAt: '2026-12-22T14:00:00Z', version: '1.0' },
+      wallet: null,
+      verificationAboveMicros: '100000000000',
+      walletWaitHours: 24,
+      canMoveMoney: false,
+    });
+  });
+
+  it.each([
+    ['a missing step', { steps: { ...ONBOARDING.steps, wallet: undefined } }],
+    ['a step state this page does not know', { steps: { ...ONBOARDING.steps, wallet: 'skipped' } }],
+    ['no steps', { steps: undefined }],
+    ['a permission that is not yes or no', { can_move_money: 'yes' }],
+    ['no permission', { can_move_money: undefined }],
+    ['a threshold sent as a number', { verification_above: 100000 }],
+    ['terms without a version', { terms: { accepted_at: '2026-12-22T14:00:00Z' } }],
+  ])('refuses %s', (_name, change) => {
+    expect(() => readOnboarding({ ...ONBOARDING, ...change })).toThrow(VaultApiError);
+  });
+});
+
+describe('reading a loan', () => {
+  it('reads it with its terms', () => {
+    expect(readLoan({ ...LOAN, last_cycle: { yield: '109590000', interest: '16440000' } })).toEqual({
+      pledgedMicros: '100000000000',
+      debtMicros: '10000000000',
+      terms: { limitBps: 8000, autoRepayBps: 8500, penaltyBps: 100, closeBps: 7000, warnAtBps: [8200, 8400], interestBps: 1200 },
+      interestFromYield: true,
+      lastCycle: { yieldMicros: '109590000', interestMicros: '16440000' },
+    });
+  });
+
+  it.each([
+    ['nothing pledged', { pledged: '0' }],
+    ['a debt sent as a number', { debt: 10 }],
+    ['no word on who pays the interest', { interest_from_yield: undefined }],
+    ['no terms', { terms: undefined }],
+    ['no warning lines', { terms: { ...TERMS, warn_at_bps: [] } }],
+    ['warning lines out of order', { terms: { ...TERMS, warn_at_bps: [8400, 8200] } }],
+    ['a warning line at the automatic repayment line', { terms: { ...TERMS, warn_at_bps: [8200, 8500] } }],
+    ['a "getting close" line above the first warning', { terms: { ...TERMS, close_bps: 8300 } }],
+    ['a limit at or above automatic repayment', { terms: { ...TERMS, limit_bps: 8500 } }],
+    ['a limit of nothing', { terms: { ...TERMS, limit_bps: 0 } }],
+    ['a line above 100%', { terms: { ...TERMS, auto_repay_bps: 10001 } }],
+  ])('refuses %s', (_name, change) => {
+    expect(() => readLoan({ ...LOAN, ...change })).toThrow(VaultApiError);
+  });
+});
+
+describe('reading models, members and audit entries', () => {
+  it('reads a model, with or without an estimate', () => {
+    expect(readModel({ id: 'm', name: 'M', approx_requests_per_dollar: '92' })).toEqual({ id: 'm', name: 'M', approxRequestsPerDollar: '92' });
+    expect(readModel({ id: 'm', name: 'M', approx_requests_per_dollar: null }).approxRequestsPerDollar).toBeNull();
+    expect(() => readModel({ id: 'm', name: 'M', approx_requests_per_dollar: 92 })).toThrow(VaultApiError);
+    expect(() => readModel({ id: '', name: 'M' })).toThrow(VaultApiError);
+  });
+
+  it('reads a member, and refuses a role this page does not know', () => {
+    expect(readMember({ id: '1', name: 'A', role: 'finance' })).toEqual({ id: '1', name: 'A', role: 'finance' });
+    expect(() => readMember({ id: '1', name: 'A', role: 'admin' })).toThrow(VaultApiError);
+  });
+
+  it('reads an audit entry, with or without an amount', () => {
+    const entry = { id: '1', at: '2026-12-23T10:12:00Z', actor: 'A', action: 'Deposited', amount: '5' };
+    expect(readAuditEntry(entry).amountMicros).toBe('5');
+    expect(readAuditEntry({ ...entry, amount: null }).amountMicros).toBeNull();
+    expect(() => readAuditEntry({ ...entry, amount: 5 })).toThrow(VaultApiError);
+    expect(() => readAuditEntry({ ...entry, actor: '' })).toThrow(VaultApiError);
   });
 });
 
@@ -203,6 +343,42 @@ describe('the API source', () => {
     expect(mockAuthRequest).not.toHaveBeenCalled();
   });
 
+  it('lists the AI balances, and fails rather than show fewer than there are', async () => {
+    mockAuthRequest.mockResolvedValue(json({ balances: [BALANCE] }));
+    await expect(apiVaultSource.listAiBalances()).resolves.toHaveLength(1);
+    expect(mockAuthRequest).toHaveBeenCalledWith(expect.stringMatching(/\/v1\/balances\/inference$/));
+    mockAuthRequest.mockResolvedValue(json({ balances: [BALANCE, { ...BALANCE, low: 1 }] }));
+    await expect(apiVaultSource.listAiBalances()).rejects.toThrow(VaultApiError);
+    mockAuthRequest.mockResolvedValue(json({}));
+    await expect(apiVaultSource.listAiBalances()).rejects.toThrow(VaultApiError);
+  });
+
+  it('a 404 for the loan means no loan; any other refusal is a failure', async () => {
+    mockAuthRequest.mockResolvedValue(json({}, 404));
+    await expect(apiVaultSource.getLoan()).resolves.toBeNull();
+    mockAuthRequest.mockResolvedValue(json({}, 500));
+    await expect(apiVaultSource.getLoan()).rejects.toThrow(VaultApiError);
+    mockAuthRequest.mockResolvedValue(json({ loan: LOAN }));
+    await expect(apiVaultSource.getLoan()).resolves.toMatchObject({ debtMicros: '10000000000' });
+    mockAuthRequest.mockResolvedValue(json({}));
+    await expect(apiVaultSource.getLoan()).rejects.toThrow(VaultApiError);
+  });
+
+  it('reads the getting-started state, the models, the members and the audit log', async () => {
+    mockAuthRequest.mockResolvedValue(json({ onboarding: ONBOARDING }));
+    await expect(apiVaultSource.getOnboarding()).resolves.toMatchObject({ canMoveMoney: false });
+    mockAuthRequest.mockResolvedValue(json({ models: [{ id: 'm', name: 'M' }] }));
+    await expect(apiVaultSource.listModels()).resolves.toHaveLength(1);
+    mockAuthRequest.mockResolvedValue(json({ members: [{ id: '1', name: 'A', role: 'owner' }] }));
+    await expect(apiVaultSource.listMembers()).resolves.toHaveLength(1);
+    mockAuthRequest.mockResolvedValue(json({ entries: [] }));
+    await expect(apiVaultSource.listAudit()).resolves.toEqual([]);
+    for (const call of [apiVaultSource.getOnboarding, apiVaultSource.listModels, apiVaultSource.listMembers, apiVaultSource.listAudit]) {
+      mockAuthRequest.mockResolvedValue(json({}));
+      await expect(call()).rejects.toThrow(VaultApiError);
+    }
+  });
+
   it('lists the positions, and fails on a malformed one', async () => {
     mockAuthRequest.mockResolvedValue(json({ positions: [POSITION] }));
     await expect(apiVaultSource.listPositions()).resolves.toHaveLength(1);
@@ -220,6 +396,7 @@ describe('the demo source', () => {
       expect(detail).toMatchObject({ id: vault.id });
     }
     expect(await demoVaultSource.getVault('ff')).toBeNull();
+    expect((await demoVaultSource.listAiBalances()).length).toBeGreaterThan(0);
     expect(mockAuthRequest).not.toHaveBeenCalled();
   });
 
@@ -228,6 +405,8 @@ describe('the demo source', () => {
       expect(vault.name).toMatch(/^Demo /);
       expect(vault.curator).toMatch(/^Demo /);
     }
+    for (const balance of await demoVaultSource.listAiBalances()) expect(balance.model).toMatch(/^demo-/);
+    for (const position of await demoVaultSource.listPositions()) expect(position.model ?? 'demo-').toMatch(/^demo-/);
   });
 
   it('adds up: no cycle hands out more than its yield, and every position names a demo vault', async () => {

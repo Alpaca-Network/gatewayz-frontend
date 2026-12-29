@@ -7,7 +7,18 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { apiVaultSource } from './api';
 import { demoVaultSource } from './demo-source';
 import { isVaultDashboardEnabled, vaultDataSourceName } from './flag';
-import type { Position, Vault, VaultDetail, VaultSource } from './types';
+import type {
+  AiBalance,
+  AuditEntry,
+  Loan,
+  Member,
+  Onboarding,
+  Position,
+  Vault,
+  VaultDetail,
+  VaultModel,
+  VaultSource,
+} from './types';
 
 export function vaultSource(): VaultSource {
   return vaultDataSourceName() === 'demo' ? demoVaultSource : apiVaultSource;
@@ -36,4 +47,29 @@ export function useVault(id: string): UseQueryResult<VaultDetail | null> {
 
 export function usePositions(): UseQueryResult<Position[]> {
   return useQuery({ queryKey: key('positions'), queryFn: () => vaultSource().listPositions(), ...settings() });
+}
+
+export function useAiBalances(): UseQueryResult<AiBalance[]> {
+  return useQuery({ queryKey: key('ai-balances'), queryFn: () => vaultSource().listAiBalances(), ...settings() });
+}
+
+export function useModels(): UseQueryResult<VaultModel[]> {
+  return useQuery({ queryKey: key('models'), queryFn: () => vaultSource().listModels(), ...settings() });
+}
+
+export function useOnboarding(): UseQueryResult<Onboarding> {
+  return useQuery({ queryKey: key('onboarding'), queryFn: () => vaultSource().getOnboarding(), ...settings() });
+}
+
+/** `data` is null when the account has no loan. */
+export function useLoan(): UseQueryResult<Loan | null> {
+  return useQuery({ queryKey: key('loan'), queryFn: () => vaultSource().getLoan(), ...settings() });
+}
+
+export function useMembers(): UseQueryResult<Member[]> {
+  return useQuery({ queryKey: key('members'), queryFn: () => vaultSource().listMembers(), ...settings() });
+}
+
+export function useAudit(): UseQueryResult<AuditEntry[]> {
+  return useQuery({ queryKey: key('audit'), queryFn: () => vaultSource().listAudit(), ...settings() });
 }

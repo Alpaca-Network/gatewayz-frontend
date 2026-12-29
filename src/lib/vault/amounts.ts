@@ -13,6 +13,11 @@ const MICROS_PER_CENT = BigInt(10_000);
 const HUNDRED = BigInt(100);
 const ZERO = BigInt(0);
 const BPS = 10_000;
+const COMPACT_UNITS: readonly [string, bigint][] = [
+  ['B', BigInt(1_000_000_000)],
+  ['M', BigInt(1_000_000)],
+  ['K', BigInt(1_000)],
+];
 
 /** A string of digits with no sign, no spaces and no leading zero. */
 export function isAmount(value: unknown): value is string {
@@ -43,6 +48,30 @@ export function formatDollars(micros: string): string {
   const cents = value / MICROS_PER_CENT;
   if (cents === ZERO && value > ZERO) return 'under $0.01';
   return `$${grouped(cents / HUNDRED)}.${(cents % HUNDRED).toString().padStart(2, '0')}`;
+}
+
+/** As formatDollars, without the cents when there are none: "$100,000", "$109.59". */
+export function formatDollarsShort(micros: string): string {
+  const text = formatDollars(micros);
+  return text.endsWith('.00') ? text.slice(0, -3) : text;
+}
+
+/**
+ * A large figure for a table: "$2.1M", "$640K", "$3M". Rounded DOWN to one
+ * decimal. Under $1,000 it is the short form. For a glance only; the exact
+ * figure belongs on the detail page.
+ */
+export function formatDollarsCompact(micros: string): string {
+  const dollars = amount(micros, 'formatDollarsCompact') / MICROS_PER_DOLLAR;
+  for (const [unit, size] of COMPACT_UNITS) {
+    if (dollars >= size) {
+      const tenths = (dollars * BigInt(10)) / size;
+      const whole = tenths / BigInt(10);
+      const tenth = tenths % BigInt(10);
+      return `$${grouped(whole)}${tenth === ZERO ? '' : `.${tenth}`}${unit}`;
+    }
+  }
+  return formatDollarsShort(micros);
 }
 
 /** Millionths of a dollar with every digit: "$0.175095". For figures a user may check. */
@@ -78,6 +107,11 @@ export function dollarsToMicros(text: string): string | null {
 export function shareOf(micros: string, bps: number): string {
   if (!isBps(bps)) throw new TypeError('shareOf: not basis points');
   return ((amount(micros, 'shareOf') * BigInt(bps)) / BigInt(BPS)).toString();
+}
+
+/** A count for reading: "9,800". */
+export function formatCount(count: string): string {
+  return grouped(amount(count, 'formatCount'));
 }
 
 export function addAmounts(...values: string[]): string {

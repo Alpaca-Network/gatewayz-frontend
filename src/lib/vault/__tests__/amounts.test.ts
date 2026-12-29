@@ -4,7 +4,10 @@ import {
   dollarsToMicros,
   formatBps,
   formatDollars,
+  formatCount,
+  formatDollarsCompact,
   formatDollarsExact,
+  formatDollarsShort,
   isAmount,
   isBps,
   shareOf,
@@ -37,6 +40,35 @@ describe('formatDollars', () => {
   it('refuses what is not an amount', () => {
     expect(() => formatDollars('1.5')).toThrow(TypeError);
     expect(() => formatDollars('-1')).toThrow(TypeError);
+  });
+});
+
+describe('the short and compact forms', () => {
+  it.each([
+    ['100000000000', '$100,000'],
+    ['109590000', '$109.59'],
+    ['0', '$0'],
+    ['5000', 'under $0.01'],
+  ])('short: %s is %s', (micros, text) => {
+    expect(formatDollarsShort(micros)).toBe(text);
+  });
+
+  it.each([
+    ['2100000000000', '$2.1M'],
+    ['3000000000000', '$3M'],
+    ['640000000000', '$640K'],
+    ['1999999999999', '$1.9M'], // rounded down, never up
+    ['999990000', '$999.99'],
+    ['1000000000', '$1K'],
+    ['2500000000000000', '$2.5B'],
+    ['0', '$0'],
+  ])('compact: %s is %s', (micros, text) => {
+    expect(formatDollarsCompact(micros)).toBe(text);
+  });
+
+  it('groups a count', () => {
+    expect(formatCount('9800')).toBe('9,800');
+    expect(formatCount('0')).toBe('0');
   });
 });
 
