@@ -56,7 +56,7 @@ export function roomLeft(vault: Pick<Vault, 'capMicros' | 'totalDepositsMicros'>
   return (room > ZERO ? room : ZERO).toString();
 }
 
-export type AmountProblem = 'not_open' | 'empty' | 'below_minimum' | 'above_room';
+export type AmountProblem = 'not_open' | 'at_cap' | 'empty' | 'below_minimum' | 'above_room';
 
 /** Why this amount cannot be deposited, or null when it can. `amountMicros` is null for unreadable input. */
 export function amountProblem(
@@ -64,9 +64,11 @@ export function amountProblem(
   vault: Pick<Vault, 'status' | 'minDepositMicros' | 'capMicros' | 'totalDepositsMicros'>,
 ): AmountProblem | null {
   if (vault.status !== 'open') return 'not_open';
+  const room = roomLeft(vault);
+  // A full vault takes no amount at all: say that, not "enter an amount".
+  if (room === '0') return 'at_cap';
   if (amountMicros === null || BigInt(amountMicros) === ZERO) return 'empty';
   if (BigInt(amountMicros) < BigInt(vault.minDepositMicros)) return 'below_minimum';
-  const room = roomLeft(vault);
   if (room !== null && BigInt(amountMicros) > BigInt(room)) return 'above_room';
   return null;
 }

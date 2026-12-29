@@ -9,6 +9,7 @@ import {
   readModel,
   readOnboarding,
   readPosition,
+  readPool,
   readVault,
   VaultApiError,
 } from '../api';
@@ -110,6 +111,7 @@ describe('reading a vault', () => {
       pastYield: { bps: 790, cycles: 6 },
       depositAsset: 'USDM',
       status: 'open',
+      pausedSince: null,
       strategy: 'Lent on a market.',
       totalDepositsMicros: '9007199254740993',
       capMicros: null,
@@ -435,5 +437,46 @@ describe('the demo source', () => {
       expect(ids.has(position.vaultId)).toBe(true);
       expect(compareAmounts(position.withdrawingMicros, position.principalMicros)).not.toBe(1);
     }
+  });
+});
+
+describe('a paused vault', () => {
+  it('keeps since when, and only while it is paused', () => {
+    expect(readVault({ ...VAULT, status: 'paused', paused_since: '2026-12-20T10:00:00Z' }).pausedSince).toBe('2026-12-20T10:00:00Z');
+    expect(readVault({ ...VAULT, status: 'paused' }).pausedSince).toBeNull();
+    expect(readVault({ ...VAULT, status: 'open', paused_since: '2026-12-20T10:00:00Z' }).pausedSince).toBeNull();
+  });
+});
+
+describe("reading a credit vault's lending figures", () => {
+  const lend = { kind: 'lend' as const, totalDepositsMicros: '1000' };
+  const POOL = { lent_out: '600', available_now: '400', queued_withdrawals: '0', insurance_fund: '50', lent_cap_bps: 8500, interest_to_fund_bps: 1000 };
+
+  it('reads them exactly', () => {
+    expect(readPool(POOL, lend)).toEqual({
+      lentOutMicros: '600',
+      availableNowMicros: '400',
+      queuedWithdrawalsMicros: '0',
+      insuranceFundMicros: '50',
+      lentCapBps: 8500,
+      interestToFundBps: 1000,
+    });
+  });
+
+  it('a vault that is not a credit vault has none, whatever is sent', () => {
+    expect(readPool(POOL, { kind: 'deposit', totalDepositsMicros: '1000' })).toBeNull();
+    expect(readPool(undefined, { kind: 'deposit', totalDepositsMicros: '1000' })).toBeNull();
+  });
+
+  it.each([
+    ['no figures at all', undefined],
+    ['more lent than the vault holds', { ...POOL, lent_out: '1001', available_now: '0' }],
+    ['more withdrawable than is not lent', { ...POOL, available_now: '401' }],
+    ['an amount sent as a number', { ...POOL, insurance_fund: 50 }],
+    ['a missing queue', { ...POOL, queued_withdrawals: undefined }],
+    ['a cap above 100%', { ...POOL, lent_cap_bps: 10001 }],
+    ['a share that is not whole', { ...POOL, interest_to_fund_bps: 10.5 }],
+  ])('refuses %s', (_name, sent) => {
+    expect(() => readPool(sent, lend)).toThrow();
   });
 });

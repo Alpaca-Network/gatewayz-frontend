@@ -61,6 +61,7 @@ export const amountHint = (minimum: string, room: string | null) =>
   room === null ? `Minimum ${minimum}` : `Minimum ${minimum} · Vault has room for ${room} more`;
 export const AMOUNT_PROBLEM = {
   not_open: 'This vault is not taking deposits now. Withdrawals still work.',
+  at_cap: 'This vault is full: it has reached its cap. No money moved. You can choose another vault or try again when there is room.',
   empty: 'Enter an amount in dollars, for example 1000 or 1000.50.',
   below_minimum: 'This is below the vault’s minimum.',
   above_room: 'This is more than the vault has room for.',
@@ -203,3 +204,42 @@ export const REVIEW_WITHDRAW_BUTTON = 'Review and sign in wallet';
 export const ACTION_NOT_SENT_TITLE = 'Nothing was sent';
 export const ACTION_NOT_SENT_BODY =
   'Signing in a wallet is not connected yet, so this cannot be done from this page. No money moved and nothing about your deposit changed. What you entered is still in the form.';
+
+// ---- Lending to borrowers (the credit vault), and what a deposit needs first
+export const LEND_TITLE = 'Lend';
+export const LEND_FACTS_TITLE = 'Before you lend';
+export const LEND_HOW =
+  'This vault lends your deposit to companies that borrow AI usage. They pay interest, and that interest is the vault’s yield. You can take it as cash or as AI, like any vault.';
+export const LEND_LENT_OUT = 'Lent out now';
+export const lentOf = (share: string, cap: string) => `${share} of the vault. Borrowing stops at ${cap}, so lenders keep room to leave.`;
+export const LEND_AVAILABLE = 'Can be withdrawn now';
+export const LEND_AVAILABLE_NOTE =
+  'A withdrawal is paid after the current cycle ends, up to what is not lent out. The rest waits in a queue and is paid as borrowers repay.';
+export const lendQueued = (amount: string) => `${amount} of withdrawals are already waiting in the queue.`;
+export const LEND_FUND = 'Insurance fund';
+export const lendFundNote = (share: string) => `Built from ${share} of borrowers’ interest, and from penalties.`;
+export const LEND_LOSS_TITLE = 'If a loan is not repaid';
+export const LEND_LOSS_RULE =
+  'The insurance fund pays first. If it is not enough, the loss left is shared by all lenders, each in proportion to their deposit. Gatewayz does not make up the difference.';
+export const LEND_AT_CAP = 'Borrowing has reached its cap, so nothing more can be lent out until borrowers repay or lenders deposit.';
+export const LEND_FACTS_FAILED =
+  'The lending figures could not be loaded, so you cannot lend from this page right now. No money moved. Try again in a moment.';
+export const ACKNOWLEDGE_LOSS =
+  'I understand that if a loan is not repaid and the insurance fund is not enough, I share the loss with the other lenders, and that a withdrawal can wait in a queue.';
+
+export const pausedNotice = (vault: string, since: string | null) =>
+  since
+    ? `${vault} has been paused since ${since}. It is not taking deposits. Withdrawals still work.`
+    : `${vault} is paused. It is not taking deposits. Withdrawals still work.`;
+export const PAUSED_SINCE = 'Paused since';
+export const VAULT_FULL = 'Full: at its cap';
+
+export const NOT_READY = {
+  eligibility: 'We have not confirmed that Vault and Lending are available to you yet, so you cannot deposit. No money moved.',
+  terms: 'The terms have not been accepted yet, so you cannot deposit. No money moved.',
+  wallet: 'No wallet is linked yet, so you cannot deposit. No money moved.',
+  verification: 'A deposit of this size needs business verification first. No money moved. A smaller deposit does not need it.',
+} as const;
+export const NOT_READY_UNKNOWN =
+  'We could not check whether your account is ready to deposit, so this page will not send anything. No money moved. Try again in a moment.';
+export const NOT_READY_LINK = 'Go to getting started';

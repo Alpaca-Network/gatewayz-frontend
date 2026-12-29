@@ -14,6 +14,7 @@ import {
   readMember,
   readModel,
   readOnboarding,
+  readPool,
   readPosition,
   readVault,
 } from './api';
@@ -155,6 +156,18 @@ const AUDIT = [
   { id: '1', at: '2026-12-02T15:04:00Z', actor: 'Demo finance lead', action: 'Deposited into Demo USDM vault', amount: '100000000000' },
 ];
 
+// Example lending figures only, for the demo credit vault.
+const POOLS: Record<string, unknown> = {
+  [DEMO_LEND_VAULT]: {
+    lent_out: '416000000000',
+    available_now: '224000000000',
+    queued_withdrawals: '0',
+    insurance_fund: '12500000000',
+    lent_cap_bps: 8500,
+    interest_to_fund_bps: 1000,
+  },
+};
+
 export const demoVaultSource: VaultSource = {
   async listVaults() {
     return vaults().map(readVault);
@@ -163,7 +176,8 @@ export const demoVaultSource: VaultSource = {
   async getVault(id): Promise<VaultDetail | null> {
     const found = vaults().find((v) => v.id === id);
     if (!found) return null;
-    return { ...readVault(found), cycles: (CYCLES[id] ?? []).map(readCycle) };
+    const vault = readVault(found);
+    return { ...vault, cycles: (CYCLES[id] ?? []).map(readCycle), pool: readPool(POOLS[id], vault) };
   },
 
   async listPositions() {

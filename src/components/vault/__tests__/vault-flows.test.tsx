@@ -123,6 +123,162 @@ describe('getting started', () => {
   });
 });
 
+const READY = { ...ONBOARDING, steps: { ...STEPS, wallet: 'done' }, wallet: 'addr1...test' };
+const A_VAULT = {
+  id: DEMO_DEPOSIT_VAULT, name: 'V', kind: 'deposit', curator: 'C', risk: null, past_yield: null, last_cycle_rate: null,
+  deposit_asset: 'USDM', status: 'open', strategy: 's', total_deposits: '0', cap: null, min_deposit: '0',
+  fees: { ai_bps: 0, creator_bps: 0, keeper_fee: '0', redemption_bps: 0 }, cycle: 1, cycle_ends_at: null,
+};
+const depositAnswers = (vaults: unknown[], onboarding: Response | null = json({ onboarding: READY })) => ({
+  '/v1/vaults': json({ vaults }),
+  '/v1/models': json({ models: [{ id: 'm1', name: 'Model one' }] }),
+  '/v1/org/me': json({ me: { role: 'owner' } }),
+  ...(onboarding ? { '/v1/onboarding': onboarding } : {}),
+});
+
+describe('what stands between an account and a deposit', () => {
+  const main = () => screen.getByRole('button', { name: copy.REVIEW_AND_SIGN });
+  const fillAndPress = async (user: ReturnType<typeof userEvent.setup>, typed: string) => {
+    await user.type(await screen.findByLabelText(copy.FIELD_AMOUNT), typed);
+    await user.click(screen.getByLabelText(copy.ACKNOWLEDGE));
+    await user.click(main());
+  };
+
+  it.each([
+    ['eligible', 'eligibility'],
+    ['terms', 'terms'],
+    ['wallet', 'wallet'],
+  ] as const)('with the step "%s" not done, it says so, links to getting started and sends nothing', async (step, missing) => {
+    const user = userEvent.setup();
+    use('api');
+    answer(depositAnswers([A_VAULT], json({ onboarding: { ...READY, steps: { ...READY.steps, [step]: 'next' } } })));
+    show(<NewDeposit vaultId={null} />);
+    await fillAndPress(user, '1000');
+    expect(screen.getByText(copy.NOT_READY[missing])).toHaveTextContent(/No money moved/);
+    expect(screen.getByRole('link', { name: copy.NOT_READY_LINK })).toHaveAttribute('href', '/vault/start');
+    expect(main()).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByText(copy.SIGN_NOT_READY_TITLE)).not.toBeInTheDocument();
+  });
+
+  it('when the account state cannot be loaded, nobody is taken to be ready', async () => {
+    const user = userEvent.setup();
+    use('api');
+    answer(depositAnswers([A_VAULT], json({}, 503)));
+    show(<NewDeposit vaultId={null} />);
+    await fillAndPress(user, '1000');
+    expect(screen.getByText(copy.NOT_READY_UNKNOWN)).toBeInTheDocument();
+    expect(main()).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByText(copy.SIGN_NOT_READY_TITLE)).not.toBeInTheDocument();
+  });
+
+  it('asks for verification above the threshold only, and a smaller amount goes on', async () => {
+    const user = userEvent.setup();
+    use('api');
+    answer(depositAnswers([A_VAULT]));
+    show(<NewDeposit vaultId={null} />);
+    await fillAndPress(user, '250000.01');
+    expect(screen.getByText(copy.NOT_READY.verification)).toBeInTheDocument();
+    expect(screen.queryByText(copy.SIGN_NOT_READY_TITLE)).not.toBeInTheDocument();
+    await user.clear(screen.getByLabelText(copy.FIELD_AMOUNT));
+    await user.type(screen.getByLabelText(copy.FIELD_AMOUNT), '250000');
+    expect(screen.queryByText(copy.NOT_READY.verification)).not.toBeInTheDocument();
+    await user.click(main());
+    expect(screen.getByText(copy.SIGN_NOT_READY_TITLE)).toBeInTheDocument();
+  });
+
+  it('a paused vault says since when, that withdrawals still work, and is not offered', async () => {
+    use('api');
+    const paused = { ...A_VAULT, id: DEMO_LEND_VAULT, name: 'Stopped', status: 'paused', paused_since: '2026-12-20T10:00:00Z' };
+    answer(depositAnswers([A_VAULT, paused]));
+    show(<NewDeposit vaultId={DEMO_LEND_VAULT} />);
+    const notice = await screen.findByText(copy.pausedNotice('Stopped', 'Dec 20, 2026'));
+    expect(notice).toHaveAttribute('role', 'status');
+    expect(notice).toHaveTextContent(/Withdrawals still work/);
+    expect(screen.queryByLabelText(copy.FIELD_VAULT)).not.toBeInTheDocument(); // one open vault: nothing to choose
+    expect(screen.queryByText('Stopped', { selector: 'option' })).not.toBeInTheDocument();
+  });
+
+  it('a paused vault with no date still says it is paused', async () => {
+    use('api');
+    answer(depositAnswers([A_VAULT, { ...A_VAULT, id: DEMO_LEND_VAULT, name: 'Stopped', status: 'paused' }]));
+    show(<NewDeposit vaultId={DEMO_LEND_VAULT} />);
+    expect(await screen.findByText(copy.pausedNotice('Stopped', null))).toBeInTheDocument();
+  });
+
+  it('a full vault says it is full before anything is typed, and sends nothing', async () => {
+    const user = userEvent.setup();
+    use('api');
+    answer(depositAnswers([{ ...A_VAULT, total_deposits: '5000000', cap: '5000000' }]));
+    show(<NewDeposit vaultId={null} />);
+    expect(await screen.findByText(copy.AMOUNT_PROBLEM.at_cap)).toHaveTextContent(/No money moved/);
+    await fillAndPress(user, '1');
+    expect(screen.queryByText(copy.SIGN_NOT_READY_TITLE)).not.toBeInTheDocument();
+  });
+});
+
+describe('lending to borrowers', () => {
+  const main = () => screen.getByRole('button', { name: copy.REVIEW_AND_SIGN });
+
+  it('shows how lending earns, what is lent, what can leave now, the fund and the loss rule, before the form', async () => {
+    show(<NewDeposit vaultId={DEMO_LEND_VAULT} />);
+    expect(await screen.findByRole('heading', { name: copy.LEND_TITLE })).toBeInTheDocument();
+    const facts = within((await screen.findByRole('heading', { name: copy.LEND_FACTS_TITLE })).parentElement as HTMLElement);
+    expect(facts.getByText(copy.LEND_HOW)).toBeInTheDocument();
+    expect(facts.getByText('$416,000.00')).toBeInTheDocument();
+    expect(facts.getByText(copy.lentOf('65%', '85%'))).toBeInTheDocument();
+    expect(facts.getByText('$224,000.00')).toBeInTheDocument();
+    expect(facts.getByText(copy.LEND_AVAILABLE_NOTE)).toBeInTheDocument();
+    expect(facts.getByText('$12,500.00')).toBeInTheDocument();
+    expect(facts.getByText(copy.lendFundNote('10%'))).toBeInTheDocument();
+    expect(facts.getByText(copy.LEND_LOSS_RULE)).toBeInTheDocument();
+  });
+
+  it('cannot go on without the loss acknowledgment as well as the risk one', async () => {
+    const user = userEvent.setup();
+    show(<NewDeposit vaultId={DEMO_LEND_VAULT} />);
+    await user.type(await screen.findByLabelText(copy.FIELD_AMOUNT), '1000');
+    await screen.findByRole('heading', { name: copy.LEND_FACTS_TITLE });
+    await user.click(screen.getByLabelText(copy.ACKNOWLEDGE));
+    expect(main()).toBeDisabled();
+    await user.click(screen.getByLabelText(copy.ACKNOWLEDGE_LOSS));
+    expect(main()).toBeEnabled();
+    await user.click(main());
+    expect(screen.getByText(copy.SIGN_NOT_READY_TITLE)).toBeInTheDocument();
+  });
+
+  it('an ordinary vault asks for no loss acknowledgment and shows no lending panel', async () => {
+    show(<NewDeposit vaultId={DEMO_DEPOSIT_VAULT} />);
+    await screen.findByLabelText(copy.FIELD_AMOUNT);
+    expect(screen.queryByLabelText(copy.ACKNOWLEDGE_LOSS)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: copy.LEND_FACTS_TITLE })).not.toBeInTheDocument();
+  });
+
+  it('without the lending figures nobody can lend, and it says no money moved', async () => {
+    const user = userEvent.setup();
+    use('api');
+    const lend = { ...A_VAULT, kind: 'lend', total_deposits: '1000' };
+    answer({ ...depositAnswers([lend]), [`/v1/vaults/${DEMO_DEPOSIT_VAULT}`]: json({ vault: lend, cycles: [] }) });
+    show(<NewDeposit vaultId={null} />);
+    expect(await screen.findByText(copy.LEND_FACTS_FAILED)).toHaveTextContent(/No money moved/);
+    await user.type(screen.getByLabelText(copy.FIELD_AMOUNT), '1');
+    await user.click(screen.getByLabelText(copy.ACKNOWLEDGE));
+    await user.click(screen.getByLabelText(copy.ACKNOWLEDGE_LOSS));
+    expect(main()).toHaveAttribute('aria-disabled', 'true');
+    await user.click(main());
+    expect(screen.queryByText(copy.SIGN_NOT_READY_TITLE)).not.toBeInTheDocument();
+  });
+
+  it('says when withdrawals are already queued and when borrowing is at its cap', async () => {
+    use('api');
+    const lend = { ...A_VAULT, kind: 'lend', total_deposits: '1000000000' };
+    const pool = { lent_out: '850000000', available_now: '0', queued_withdrawals: '40000000', insurance_fund: '0', lent_cap_bps: 8500, interest_to_fund_bps: 1000 };
+    answer({ ...depositAnswers([lend]), [`/v1/vaults/${DEMO_DEPOSIT_VAULT}`]: json({ vault: lend, cycles: [], pool }) });
+    show(<NewDeposit vaultId={null} />);
+    expect(await screen.findByText(copy.lendQueued('$40.00'))).toBeInTheDocument();
+    expect(screen.getByText(copy.LEND_AT_CAP)).toBeInTheDocument();
+  });
+});
+
 describe('a new deposit', () => {
   const amount = () => screen.findByLabelText(copy.FIELD_AMOUNT);
   const main = () => screen.getByRole('button', { name: copy.REVIEW_AND_SIGN });
@@ -483,6 +639,7 @@ describe('who may act, on the other money screens', () => {
       }] }),
       '/v1/models': json({ models: [{ id: 'm1', name: 'Model one' }] }),
       '/v1/org/me': json({ me: { role: 'developer' } }),
+      '/v1/onboarding': json({ onboarding: READY }),
     });
     show(<NewDeposit vaultId={null} />);
     await user.type(await screen.findByLabelText(copy.FIELD_AMOUNT), '1000');
