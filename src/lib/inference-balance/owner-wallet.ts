@@ -56,12 +56,18 @@ export async function connectOwnerWallet(key: string, network: CardanoNetwork): 
  * CIP-30 signData with the payment key of `connected.address`. The user reads
  * `message`; the wallet signs `payload_hex`. They must be the same text, or
  * the user would be signing something they were not shown. The message must
- * also name the connected address. Returns COSE_Sign1 and COSE_Key, both hex.
+ * also name the connected address and the signed-in account: a message that
+ * names another account would send this wallet's balance to it. With no
+ * account known, nothing is signed. Returns COSE_Sign1 and COSE_Key, both hex.
  */
 export async function signOwnerLinkMessage(
   connected: ConnectedOwnerWallet,
   nonce: { message: string; payload_hex: string | null },
+  accountId: number | null,
 ): Promise<{ signature: string; key: string }> {
+  if (accountId === null || !nonce.message.includes(`to Gatewayz account ${accountId}.\n`)) {
+    throw new CardanoWalletError('The message to sign did not name your account. Nothing was signed. Please try again.');
+  }
   const expectedHex = utf8ToHex(nonce.message);
   if (nonce.payload_hex && nonce.payload_hex.toLowerCase() !== expectedHex) {
     throw new CardanoWalletError('The message to sign did not match. Please try again.');

@@ -9,7 +9,8 @@ jest.mock('@meshsdk/wallet', () => ({
 
 const ADDRESS = 'addr1qxyz';
 const hex = (text: string) => Buffer.from(text, 'utf8').toString('hex');
-const MESSAGE = `gatewayz.ai wants you to link a Cardano wallet.\n\nAddress: ${ADDRESS}\nNonce: n1`;
+// The backend's wording (build_owner_link_message), shortened.
+const MESSAGE = `gatewayz.ai wants you to link a Cardano wallet.\n\nLink the payment key of this address to Gatewayz account 7.\nOnly sign if account 7 is yours.\n\nAddress: ${ADDRESS}\nNonce: n1`;
 
 function fakeWallet(over: Record<string, unknown> = {}) {
   return {
@@ -71,7 +72,7 @@ describe('signOwnerLinkMessage', () => {
 
   it('signs exactly the message shown, with the connected address', async () => {
     const c = connected();
-    await expect(signOwnerLinkMessage(c, { message: MESSAGE, payload_hex: hex(MESSAGE) })).resolves.toEqual({
+    await expect(signOwnerLinkMessage(c, { message: MESSAGE, payload_hex: hex(MESSAGE) }, 7)).resolves.toEqual({
       signature: '84a4',
       key: 'a401',
     });
@@ -80,21 +81,41 @@ describe('signOwnerLinkMessage', () => {
 
   it('signs the message text when the backend sent no payload', async () => {
     const c = connected();
-    await signOwnerLinkMessage(c, { message: MESSAGE, payload_hex: null });
+    await signOwnerLinkMessage(c, { message: MESSAGE, payload_hex: null }, 7);
     expect(c.wallet.signData).toHaveBeenCalledWith(hex(MESSAGE), ADDRESS, false);
   });
 
   it('signs nothing when the payload is not the message shown', async () => {
     const c = connected();
-    await expect(signOwnerLinkMessage(c, { message: MESSAGE, payload_hex: hex('Send all funds') })).rejects.toThrow(/did not match/);
+    await expect(signOwnerLinkMessage(c, { message: MESSAGE, payload_hex: hex('Send all funds') }, 7)).rejects.toThrow(/did not match/);
     expect(c.wallet.signData).not.toHaveBeenCalled();
   });
 
   it('signs nothing when the message names another address', async () => {
     const c = connected();
     const other = MESSAGE.replace(ADDRESS, 'addr1qother');
-    await expect(signOwnerLinkMessage(c, { message: other, payload_hex: hex(other) })).rejects.toThrow(/another address/);
+    await expect(signOwnerLinkMessage(c, { message: other, payload_hex: hex(other) }, 7)).rejects.toThrow(/another address/);
     expect(c.wallet.signData).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['another account', 8],
+    ['an account whose number only starts the same', 70],
+    ['no account at all', null],
+  ])('signs nothing when the message names %s', async (_name, account) => {
+    const c = connected();
+    await expect(signOwnerLinkMessage(c, { message: MESSAGE, payload_hex: hex(MESSAGE) }, account)).rejects.toThrow(/did not name your account/);
+    expect(c.wallet.signData).not.toHaveBeenCalled();
+  });
+});
+
+describe('signOwnerLinkMessage and account numbers that share digits', () => {
+  it('signs nothing when the message names account 70 and the signed-in account is 7', async () => {
+    const wallet = fakeWallet();
+    const other = MESSAGE.split('account 7').join('account 70');
+    const connected = { key: 'eternl', wallet, address: ADDRESS } as unknown as ConnectedOwnerWallet;
+    await expect(signOwnerLinkMessage(connected, { message: other, payload_hex: hex(other) }, 7)).rejects.toThrow(/did not name your account/);
+    expect(wallet.signData).not.toHaveBeenCalled();
   });
 });
 

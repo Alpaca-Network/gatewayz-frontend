@@ -9,7 +9,7 @@
 // keeps what was typed.
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState } from 'react';
-import { dollarsToMicros, formatBps, formatCount, formatDollars, formatDollarsShort } from '@/lib/vault/amounts';
+import { dollarsToMicros, formatBps, formatCount, formatDollars, formatDollarsOwedShort, formatDollarsShort, formatDollarsSigned } from '@/lib/vault/amounts';
 import { amountProblem, estimateDeposit, roomLeft } from '@/lib/vault/estimate';
 import { notReadyFor } from '@/lib/vault/ready';
 import type { Onboarding, Vault, VaultModel } from '@/lib/vault/types';
@@ -151,7 +151,7 @@ function Form({ vaults, models, firstVaultId, onboarding }: FormProps) {
             <span className="font-semibold">{vault.depositAsset}</span>
           </div>
           <p id={ids.hint} className="text-sm text-muted-foreground">
-            {copy.amountHint(formatDollarsShort(vault.minDepositMicros), room === null ? null : formatDollarsShort(room))}
+            {copy.amountHint(formatDollarsOwedShort(vault.minDepositMicros), room === null ? null : formatDollarsShort(room))}
           </p>
           {showProblem && problem && (
             <p id={ids.problem} role="alert" className="text-sm font-semibold">{copy.AMOUNT_PROBLEM[problem]}</p>
@@ -230,7 +230,7 @@ function Form({ vaults, models, firstVaultId, onboarding }: FormProps) {
         <Panel className="flex flex-col gap-4">
           <h2 className="text-xl font-bold">{copy.REVIEW_TITLE}</h2>
           <dl>
-            <Row label={copy.REVIEW_DEPOSIT} value={amountMicros && !problem ? `${formatDollars(amountMicros)} ${vault.depositAsset}` : copy.NOT_SET} />
+            <Row label={copy.REVIEW_DEPOSIT} value={amountMicros && !problem ? `${formatDollarsSigned(amountMicros)} ${vault.depositAsset}` : copy.NOT_SET} />
             <Row label={copy.REVIEW_SHARE} value={formatBps(shareBps)} />
             <Row label={copy.REVIEW_AI_FEE} value={formatBps(vault.fees.aiBps)} />
             <Row label={copy.REVIEW_NETWORK_FEE} value={copy.REVIEW_NETWORK_FEE_VALUE} />

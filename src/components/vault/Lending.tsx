@@ -8,7 +8,7 @@
 // closing need a wallet signature, which is not connected: the buttons are
 // shown, never hidden, and the page says why they do nothing yet.
 import { useId, useState } from 'react';
-import { dollarsToMicros, formatBps, formatDollars, formatDollarsShort } from '@/lib/vault/amounts';
+import { dollarsToMicros, formatBps, formatDollars, formatDollarsOwed, formatDollarsOwedShort, formatDollarsShort, formatShare } from '@/lib/vault/amounts';
 import { debtShareBps, healthOf, leftAfterInterestMicros, previewDraw, roomToBorrowMicros } from '@/lib/vault/loan';
 import type { Loan } from '@/lib/vault/types';
 import { useLoan } from '@/lib/vault/use-vault';
@@ -36,7 +36,7 @@ function HealthBar({ loan, shareBps }: { loan: Loan; shareBps: number }) {
         <div className="absolute -top-2 h-8 w-1 bg-red-600" style={{ left: at(terms.autoRepayBps) }} />
       </div>
       <ul className="flex flex-wrap gap-x-8 gap-y-1 text-sm">
-        <li className="font-bold">{copy.barYou(formatBps(shareBps))}</li>
+        <li className="font-bold">{copy.barYou(formatShare(shareBps))}</li>
         <li>
           <span className="font-bold">{formatBps(terms.limitBps)}</span> {copy.BAR_LIMIT}
         </li>
@@ -71,15 +71,16 @@ function Draw({ loan }: { loan: Loan }) {
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
           aria-invalid={tooMuch}
+          aria-describedby={tooMuch ? `${amountId}-problem` : undefined}
         />
-        {tooMuch && <p role="alert" className="text-sm font-semibold">{copy.DRAW_ABOVE_LIMIT}</p>}
+        {tooMuch && <p id={`${amountId}-problem`} role="alert" className="text-sm font-semibold">{copy.DRAW_ABOVE_LIMIT}</p>}
       </div>
       <dl aria-live="polite" className="flex flex-col gap-1">
         {preview && preview.allowed && (
           <div className="flex justify-between gap-4">
             <dt className="text-muted-foreground">{copy.DRAW_DEBT_AFTER}</dt>
             <dd className="text-right font-semibold tabular-nums">
-              {copy.debtAfter(formatDollarsShort(preview.debtAfterMicros), formatBps(preview.shareAfterBps))} ·{' '}
+              {copy.debtAfter(formatDollarsOwedShort(preview.debtAfterMicros), formatShare(preview.shareAfterBps))} ·{' '}
               {copy.HEALTH_WORD[preview.healthAfter]}
             </dd>
           </div>
@@ -117,7 +118,7 @@ function Interest({ loan }: { loan: Loan }) {
             </div>
             <div className="flex justify-between gap-4">
               <dt>{copy.INTEREST_CHARGED}</dt>
-              <dd className="font-semibold">− {formatDollars(loan.lastCycle.interestMicros)}</dd>
+              <dd className="font-semibold">− {formatDollarsOwed(loan.lastCycle.interestMicros)}</dd>
             </div>
             {loan.interestFromYield && (
               <div className="flex justify-between gap-4 border-t pt-1">
@@ -140,7 +141,7 @@ function LoanView({ loan }: { loan: Loan }) {
       <AccessNote />
       <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Tile label={copy.TILE_PLEDGED} value={formatDollarsShort(loan.pledgedMicros)} note={copy.TILE_PLEDGED_NOTE} />
-        <Tile label={copy.TILE_OWED} value={formatDollarsShort(loan.debtMicros)} note={copy.TILE_OWED_NOTE} />
+        <Tile label={copy.TILE_OWED} value={formatDollarsOwedShort(loan.debtMicros)} note={copy.TILE_OWED_NOTE} />
         <Tile
           label={copy.TILE_ROOM}
           value={formatDollarsShort(roomToBorrowMicros(loan))}
@@ -150,9 +151,12 @@ function LoanView({ loan }: { loan: Loan }) {
           tone={health === 'safe' ? 'plain' : 'dark'}
           label={copy.TILE_HEALTH}
           value={copy.HEALTH_WORD[health]}
-          note={copy.debtIs(formatBps(shareBps))}
+          note={copy.debtIs(formatShare(shareBps))}
         />
       </dl>
+      {health === 'at_line' && (
+        <p role="alert" className="rounded-xl border-2 border-foreground p-4 font-semibold">{copy.AT_LINE_NOTE}</p>
+      )}
       <HealthBar loan={loan} shareBps={shareBps} />
       <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Draw loan={loan} />

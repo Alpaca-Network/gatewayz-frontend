@@ -11,6 +11,10 @@ import {
   isAmount,
   isBps,
   shareOf,
+  formatDollarsOwed,
+  formatDollarsOwedShort,
+  formatDollarsSigned,
+  formatShare,
 } from '../amounts';
 
 describe('isAmount', () => {
@@ -133,4 +137,43 @@ it('adds and compares amounts beyond what a Number holds', () => {
   expect(compareAmounts('9007199254740993', '9007199254740992')).toBe(1);
   expect(compareAmounts('5', '5')).toBe(0);
   expect(compareAmounts('4', '5')).toBe(-1);
+});
+
+describe('what is owed, paid or must be reached', () => {
+  it.each([
+    ['0', '$0.00'],
+    ['1', '$0.01'],
+    ['10000', '$0.01'],
+    ['10001', '$0.02'],
+    ['10000009999', '$10,000.01'],
+    ['10000000000', '$10,000.00'],
+    ['9007199254740993000000', '$9,007,199,254,740,993.00'],
+  ])('%s is rounded up to %s', (micros, text) => {
+    expect(formatDollarsOwed(micros)).toBe(text);
+  });
+
+  it('the short form drops only whole-dollar cents', () => {
+    expect(formatDollarsOwedShort('100005000')).toBe('$100.01');
+    expect(formatDollarsOwedShort('100000000')).toBe('$100');
+  });
+});
+
+describe('an amount about to be signed', () => {
+  it('shows cents when that is exact, and every digit when it is not', () => {
+    expect(formatDollarsSigned('100500000')).toBe('$100.50');
+    expect(formatDollarsSigned('100999999')).toBe('$100.999999');
+    expect(formatDollarsSigned('1')).toBe('$0.000001');
+  });
+});
+
+describe('a share that can pass 100%', () => {
+  it('formats like any share, with no upper bound', () => {
+    expect(formatShare(8500)).toBe('85%');
+    expect(formatShare(10001)).toBe('100.01%');
+    expect(formatShare(1_000_000)).toBe('10000%');
+  });
+
+  it.each([-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])('refuses %p', (value) => {
+    expect(() => formatShare(value)).toThrow(TypeError);
+  });
 });
