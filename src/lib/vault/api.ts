@@ -153,8 +153,9 @@ export function readPool(value: unknown, vault: Pick<Vault, 'kind' | 'totalDepos
   };
   const total = BigInt(vault.totalDepositsMicros);
   const lent = BigInt(pool.lentOutMicros);
-  // More lent than held, or more withdrawable than is not lent, cannot both be true.
-  if (lent > total || BigInt(pool.availableNowMicros) > total - lent) {
+  // What can leave now is never more than what is not lent. No amount is
+  // negative, so this also refuses more lent than the vault holds.
+  if (BigInt(pool.availableNowMicros) > total - lent) {
     throw unreadable("a credit vault's lending figures");
   }
   return pool;
