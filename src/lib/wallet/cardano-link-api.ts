@@ -68,13 +68,15 @@ export function cardanoLinkRefusalOf(error: unknown): CardanoLinkRefusal | null 
   return error.code === 'attestation_required' ? 'attestation_required' : 'region_restricted';
 }
 
+// asObject, toNullableString, extractErrorDetail and readJson are shared with
+// src/lib/inference-balance/api.ts, which calls the same backend the same way.
 type Row = Record<string, unknown>;
 
-function asObject(value: unknown): Row {
+export function asObject(value: unknown): Row {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Row) : {};
 }
 
-function toNullableString(value: unknown): string | null {
+export function toNullableString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 }
 
@@ -89,7 +91,7 @@ function unwrap(body: unknown): unknown {
  * the backend uses (`{detail}` or `{error: {type, message}}`, possibly nested
  * under `detail`).
  */
-async function extractErrorDetail(response: Response): Promise<{ message: string; code: string | null }> {
+export async function extractErrorDetail(response: Response): Promise<{ message: string; code: string | null }> {
   const fallback = response.statusText || 'Request failed';
   try {
     const body = asObject(await response.json());
@@ -106,7 +108,7 @@ async function extractErrorDetail(response: Response): Promise<{ message: string
   }
 }
 
-async function readJson(response: Response): Promise<unknown> {
+export async function readJson(response: Response): Promise<unknown> {
   if (!response.ok) {
     const { message, code } = await extractErrorDetail(response);
     throw new CardanoLinkApiError(response.status, message, code);
