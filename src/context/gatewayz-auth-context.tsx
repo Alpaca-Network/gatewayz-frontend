@@ -1537,6 +1537,10 @@ export function GatewayzAuthProvider({
     // Invalidate React Query cache to prevent stale data showing to next user
     queryClient.invalidateQueries({ queryKey: ['chat-sessions'] });
     queryClient.invalidateQueries({ queryKey: ['chat-messages'] });
+    // Money screens: drop the figures outright, so the next person to sign in
+    // on this tab is never shown them, even for a moment.
+    queryClient.removeQueries({ queryKey: ['vault'] });
+    queryClient.removeQueries({ queryKey: ['inference-balance'] });
     setAuthStatus("unauthenticated", "logout");
     // Reset flag after logout is fully settled
     isLoggingOutRef.current = false;

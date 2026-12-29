@@ -50,6 +50,32 @@ export function formatDollars(micros: string): string {
   return `$${grouped(cents / HUNDRED)}.${(cents % HUNDRED).toString().padStart(2, '0')}`;
 }
 
+/**
+ * As formatDollars but rounded UP to the cent, for what someone owes, pays
+ * or must reach (a debt, a fee, a minimum): never shown as less than it is.
+ */
+export function formatDollarsOwed(micros: string): string {
+  const value = amount(micros, 'formatDollarsOwed');
+  const cents = (value + MICROS_PER_CENT - BigInt(1)) / MICROS_PER_CENT;
+  return `$${grouped(cents / HUNDRED)}.${(cents % HUNDRED).toString().padStart(2, '0')}`;
+}
+
+/** As formatDollarsOwed, without the cents when there are none. */
+export function formatDollarsOwedShort(micros: string): string {
+  const text = formatDollarsOwed(micros);
+  return text.endsWith('.00') ? text.slice(0, -3) : text;
+}
+
+/**
+ * Every digit that matters, for an amount about to leave a wallet: cents
+ * when that is exact ("$100.50"), all six decimals when it is not
+ * ("$100.999999"). Never rounded.
+ */
+export function formatDollarsSigned(micros: string): string {
+  const value = amount(micros, 'formatDollarsSigned');
+  return value % MICROS_PER_CENT === ZERO ? formatDollars(micros) : formatDollarsExact(micros);
+}
+
 /** As formatDollars, without the cents when there are none: "$100,000", "$109.59". */
 export function formatDollarsShort(micros: string): string {
   const text = formatDollars(micros);
@@ -84,6 +110,15 @@ export function formatDollarsExact(micros: string): string {
 /** Basis points as a percentage: 9900 is "99%", 250 is "2.5%", 1 is "0.01%". */
 export function formatBps(bps: number): string {
   if (!isBps(bps)) throw new TypeError('formatBps: not basis points');
+  return formatShare(bps);
+}
+
+/**
+ * As formatBps with no upper bound, for a share that can pass 100%: a debt
+ * that has grown past the deposit behind it is "100.01%", not a crash.
+ */
+export function formatShare(bps: number): string {
+  if (!Number.isSafeInteger(bps) || bps < 0) throw new TypeError('formatShare: not a share');
   const whole = Math.trunc(bps / 100);
   const hundredths = bps % 100;
   if (hundredths === 0) return `${whole}%`;

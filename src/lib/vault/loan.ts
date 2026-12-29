@@ -7,7 +7,7 @@ import type { Loan, LoanTerms } from './types';
 const BPS = BigInt(10_000);
 const ZERO = BigInt(0);
 
-export type LoanHealth = 'safe' | 'close' | 'warning';
+export type LoanHealth = 'safe' | 'close' | 'warning' | 'at_line';
 
 /** The debt as a share of the pledged deposit, in basis points, rounded up. Can exceed 10,000. */
 export function debtShareBps(debtMicros: string, pledgedMicros: string): number {
@@ -17,8 +17,12 @@ export function debtShareBps(debtMicros: string, pledgedMicros: string): number 
   return Number(share > BigInt(1_000_000) ? BigInt(1_000_000) : share);
 }
 
-/** The word for a debt share: the first warning line starts "warning". */
+/**
+ * The word for a debt share: the first warning line starts "warning", and at
+ * the automatic repayment line it is no longer a warning but the line itself.
+ */
 export function healthOf(shareBps: number, terms: LoanTerms): LoanHealth {
+  if (shareBps >= terms.autoRepayBps) return 'at_line';
   if (shareBps >= terms.warnAtBps[0]) return 'warning';
   if (shareBps >= terms.closeBps) return 'close';
   return 'safe';

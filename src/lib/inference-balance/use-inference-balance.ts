@@ -13,16 +13,20 @@ import {
   type InferenceBalance,
   type LinkedOwnerKey,
 } from './api';
+import { getUserData } from '@/lib/api';
+import { accountKey } from '@/lib/vault/account';
 import { isInferenceBalanceEnabled } from './flag';
 import { signOwnerLinkMessage, type ConnectedOwnerWallet } from './owner-wallet';
 
-export const inferenceBalanceQueryKey = ['inference-balance'] as const;
-export const ownerKeysQueryKey = ['inference-balance', 'owner-keys'] as const;
+// The account is part of each key, so one account's balances and linked keys
+// are never shown to the next person who signs in on the same tab.
+export const inferenceBalanceQueryKey = () => ['inference-balance', accountKey()] as const;
+export const ownerKeysQueryKey = () => ['inference-balance', accountKey(), 'owner-keys'] as const;
 
 /** The account's balances; `data` is null when the backend has it off for the account. */
 export function useInferenceBalance(): UseQueryResult<InferenceBalance | null> {
   return useQuery({
-    queryKey: inferenceBalanceQueryKey,
+    queryKey: inferenceBalanceQueryKey(),
     queryFn: getInferenceBalance,
     enabled: isInferenceBalanceEnabled(),
     staleTime: 30_000,
@@ -32,7 +36,7 @@ export function useInferenceBalance(): UseQueryResult<InferenceBalance | null> {
 
 export function useLinkedOwnerKeys(): UseQueryResult<LinkedOwnerKey[]> {
   return useQuery({
-    queryKey: ownerKeysQueryKey,
+    queryKey: ownerKeysQueryKey(),
     queryFn: getLinkedOwnerKeys,
     enabled: isInferenceBalanceEnabled(),
     staleTime: 30_000,
@@ -52,10 +56,10 @@ export function useLinkOwnerKey(): UseMutationResult<LinkedOwnerKey, unknown, Li
   return useMutation({
     mutationFn: async ({ connected, notUsCaPerson }: LinkOwnerKeyInput) => {
       const nonce = await requestOwnerLinkNonce(connected.address, notUsCaPerson);
-      const { signature, key } = await signOwnerLinkMessage(connected, nonce);
+      const { signature, key } = await signOwnerLinkMessage(connected, nonce, getUserData()?.user_id ?? null);
       return linkOwnerKey({ address: connected.address, signature, key, notUsCaPerson });
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ownerKeysQueryKey }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ownerKeysQueryKey() }),
   });
 }
 
@@ -64,6 +68,6 @@ export function useUnlinkOwnerKey(): UseMutationResult<void, unknown, string> {
   return useMutation({
     mutationFn: (keyHash: string) => unlinkOwnerKey(keyHash),
     // A 404 also means "not linked any more": refresh either way.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ownerKeysQueryKey }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ownerKeysQueryKey() }),
   });
 }

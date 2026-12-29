@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { formatBps, formatDollars } from '@/lib/vault/amounts';
+import { formatBps, formatDollars, formatDollarsOwed } from '@/lib/vault/amounts';
 import type { CycleResult, VaultDetail } from '@/lib/vault/types';
 import { useVault } from '@/lib/vault/use-vault';
 import * as copy from './copy';
@@ -52,7 +52,7 @@ function Terms({ vault }: { vault: VaultDetail }) {
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           <Fact label={copy.DEPOSITS} value={formatDollars(vault.totalDepositsMicros)} />
           <Fact label={copy.CAP} value={vault.capMicros === null ? copy.NO_CAP : formatDollars(vault.capMicros)} />
-          <Fact label={copy.MIN_DEPOSIT} value={formatDollars(vault.minDepositMicros)} />
+          <Fact label={copy.MIN_DEPOSIT} value={formatDollarsOwed(vault.minDepositMicros)} />
           <Fact label={copy.DEPOSIT_ASSET} value={vault.depositAsset} />
           <Fact label={copy.CURATOR} value={vault.curator} />
           <Fact
@@ -69,7 +69,7 @@ function Terms({ vault }: { vault: VaultDetail }) {
           <h3 className="text-sm font-semibold">{copy.FEES_TITLE}</h3>
           <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Fact label={copy.FEE_CREATOR} value={formatBps(vault.fees.creatorBps)} note={copy.FEE_CREATOR_NOTE} />
-            <Fact label={copy.FEE_KEEPER} value={formatDollars(vault.fees.keeperFeeMicros)} note={copy.FEE_KEEPER_NOTE} />
+            <Fact label={copy.FEE_KEEPER} value={formatDollarsOwed(vault.fees.keeperFeeMicros)} note={copy.FEE_KEEPER_NOTE} />
             <Fact label={copy.FEE_REDEMPTION} value={formatBps(vault.fees.redemptionBps)} note={copy.FEE_REDEMPTION_NOTE} />
           </dl>
         </div>

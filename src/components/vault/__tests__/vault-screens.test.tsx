@@ -31,8 +31,10 @@ let mockPathname = '/vault';
 jest.mock('next/navigation', () => ({ usePathname: () => mockPathname }));
 
 const mockAuthRequest = jest.fn();
+let mockUser: { user_id: number } | null = { user_id: 7 };
 jest.mock('@/lib/api', () => ({
   makeAuthenticatedRequest: (...args: unknown[]) => mockAuthRequest(...args),
+  getUserData: () => mockUser,
 }));
 
 const json = (body: unknown, status = 200) =>

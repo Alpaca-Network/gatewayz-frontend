@@ -83,6 +83,9 @@ export const LOADING = 'Loading';
 export const LOAD_FAILED_TITLE = 'This could not be loaded';
 export const LOAD_FAILED_BODY = 'The vault service did not answer in a form this page can read. Nothing is shown rather than something that may be wrong. Please try again.';
 export const TRY_AGAIN = 'Try again';
+export const SCREEN_FAILED_TITLE = 'This screen could not be shown';
+export const SCREEN_FAILED_BODY =
+  'Something on this screen could not be drawn. Nothing was sent and no money moved. Try again, or go back to the list of vaults.';
 
 export const NO_VAULTS_TITLE = 'No vaults yet';
 export const NO_VAULTS_BODY = 'When a vault opens it is listed here.';

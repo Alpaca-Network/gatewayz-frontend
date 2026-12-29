@@ -28,8 +28,9 @@ describe('healthOf', () => {
     [7000, 'close'],
     [8199, 'close'],
     [8200, 'warning'],
-    [8500, 'warning'],
-    [12000, 'warning'],
+    [8499, 'warning'],
+    [8500, 'at_line'],
+    [12000, 'at_line'],
   ])('%i is %s', (share, word) => {
     expect(healthOf(share, TERMS)).toBe(word);
   });

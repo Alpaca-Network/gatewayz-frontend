@@ -24,8 +24,10 @@ jest.mock('next/link', () => {
 });
 
 const mockAuthRequest = jest.fn();
+let mockUser: { user_id: number } | null = { user_id: 7 };
 jest.mock('@/lib/api', () => ({
   makeAuthenticatedRequest: (...args: unknown[]) => mockAuthRequest(...args),
+  getUserData: () => mockUser,
 }));
 
 const json = (body: unknown, status = 200) =>
@@ -425,13 +427,54 @@ describe('Lending', () => {
     ['70000000000', copy.HEALTH_WORD.close, '70%'],
     ['81999999999', copy.HEALTH_WORD.warning, '82%'],
     ['82000000000', copy.HEALTH_WORD.warning, '82%'],
-    ['90000000000', copy.HEALTH_WORD.warning, '90%'],
+    ['84990000000', copy.HEALTH_WORD.warning, '84.99%'],
+    ['85000000000', copy.HEALTH_WORD.at_line, '85%'],
+    ['90000000000', copy.HEALTH_WORD.at_line, '90%'],
   ])('a debt of %s reads "%s"', async (debt, word, share) => {
     use('api');
     answer({ '/v1/loan': loanWith({ debt }) });
     show(<Lending />);
     expect(await screen.findByText(word)).toBeInTheDocument();
     expect(screen.getByText(copy.debtIs(share))).toBeInTheDocument();
+  });
+
+  it('a debt past the whole deposit still shows the loan, the way out and the notice', async () => {
+    use('api');
+    answer({ '/v1/loan': loanWith({ pledged: '100000000', debt: '100000001' }) });
+    show(<Lending />);
+    expect(await screen.findByText(copy.debtIs('100.01%'))).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(copy.AT_LINE_NOTE);
+    expect(screen.getByRole('button', { name: copy.REPAY })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: copy.CLOSE_LOAN })).toBeInTheDocument();
+  });
+
+  it('below the line there is no such notice', async () => {
+    show(<Lending />);
+    await screen.findByText(copy.HEALTH_WORD.safe);
+    expect(screen.queryByText(copy.AT_LINE_NOTE)).not.toBeInTheDocument();
+  });
+
+  it('what is owed is never shown as less than it is', async () => {
+    use('api');
+    answer({ '/v1/loan': loanWith({ debt: '10000009999' }) });
+    show(<Lending />);
+    expect(await screen.findByText('$10,000.01')).toBeInTheDocument();
+  });
+
+  it('one account never sees the figures loaded for another', async () => {
+    use('api');
+    answer({ '/v1/loan': loanWith({ debt: '10000000000' }) });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const page = () => <QueryClientProvider client={client}><Lending /></QueryClientProvider>;
+    const first = render(page());
+    expect(await screen.findByText('$10,000')).toBeInTheDocument();
+    first.unmount();
+    mockUser = { user_id: 8 };
+    answer({ '/v1/loan': json({}, 404) });
+    render(page());
+    expect(await screen.findByText(copy.NO_LOAN_TITLE)).toBeInTheDocument();
+    expect(screen.queryByText('$10,000')).not.toBeInTheDocument();
+    mockUser = { user_id: 7 };
   });
 
   it('reads different terms as different lines', async () => {
