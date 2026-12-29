@@ -1,0 +1,39 @@
+"use client";
+
+// React Query hooks for the vault dashboard. Nothing is fetched while the
+// build flag is off. The data source (the API, or made-up demo data when a
+// build asks for it by name) is chosen in one place: vaultSource().
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { apiVaultSource } from './api';
+import { demoVaultSource } from './demo-source';
+import { isVaultDashboardEnabled, vaultDataSourceName } from './flag';
+import type { Position, Vault, VaultDetail, VaultSource } from './types';
+
+export function vaultSource(): VaultSource {
+  return vaultDataSourceName() === 'demo' ? demoVaultSource : apiVaultSource;
+}
+
+/** True when the figures on screen are made up. Screens show a banner. */
+export function isDemoData(): boolean {
+  return vaultDataSourceName() === 'demo';
+}
+
+// The source is part of every key, so demo figures are never served from a
+// cache filled by the API, or the other way round.
+const key = (...parts: string[]) => ['vault', vaultDataSourceName(), ...parts] as const;
+
+// Read on every call, not once at load, so a test can switch the flag.
+const settings = () => ({ enabled: isVaultDashboardEnabled(), staleTime: 30_000, retry: false });
+
+export function useVaults(): UseQueryResult<Vault[]> {
+  return useQuery({ queryKey: key('vaults'), queryFn: () => vaultSource().listVaults(), ...settings() });
+}
+
+/** `data` is null when no vault has this id. */
+export function useVault(id: string): UseQueryResult<VaultDetail | null> {
+  return useQuery({ queryKey: key('vault', id), queryFn: () => vaultSource().getVault(id), ...settings() });
+}
+
+export function usePositions(): UseQueryResult<Position[]> {
+  return useQuery({ queryKey: key('positions'), queryFn: () => vaultSource().listPositions(), ...settings() });
+}
