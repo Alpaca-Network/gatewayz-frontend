@@ -13,6 +13,7 @@ import { dollarsToMicros, formatBps, formatCount, formatDollars, formatDollarsSh
 import { amountProblem, estimateDeposit, roomLeft } from '@/lib/vault/estimate';
 import type { Vault, VaultModel } from '@/lib/vault/types';
 import { useModels, useVaults } from '@/lib/vault/use-vault';
+import { AccessNote, useMoneyAccess } from './access';
 import * as copy from './copy';
 import { LoadFailed, LoadingRows } from './parts';
 import { ACCENT_BUTTON, LABEL, PageHeader, Panel, PLAIN_BUTTON, TEXT_LINK } from './ui';
@@ -41,6 +42,9 @@ function Form({ vaults, models, firstVaultId }: { vaults: Vault[]; models: Vault
   const [notSent, setNotSent] = useState(false);
   const ids = { vault: useId(), amount: useId(), hint: useId(), problem: useId(), share: useId(), model: useId(), ack: useId() };
   const notice = useRef<HTMLDivElement>(null);
+  const access = useMoneyAccess();
+  const blocked = access !== 'allowed';
+  const accessNoteId = useId();
 
   useEffect(() => {
     if (notSent) notice.current?.focus();
@@ -59,6 +63,7 @@ function Form({ vaults, models, firstVaultId }: { vaults: Vault[]; models: Vault
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (blocked) return;
     setPressed(true);
     if (problem || !acknowledged || (wantsAi && !model)) return;
     // Nothing is built or sent: signing is not connected.
@@ -202,7 +207,14 @@ function Form({ vaults, models, firstVaultId }: { vaults: Vault[]; models: Vault
             />
             <label htmlFor={ids.ack} className="text-sm">{copy.ACKNOWLEDGE}</label>
           </div>
-          <button type="submit" className={ACCENT_BUTTON} disabled={!acknowledged || (wantsAi && !model)}>
+          <AccessNote id={accessNoteId} />
+          <button
+            type="submit"
+            className={ACCENT_BUTTON}
+            disabled={!blocked && (!acknowledged || (wantsAi && !model))}
+            aria-disabled={blocked || undefined}
+            aria-describedby={blocked ? accessNoteId : undefined}
+          >
             {copy.REVIEW_AND_SIGN}
           </button>
           <p className="text-sm text-muted-foreground">{copy.KEYS_NOTE}</p>

@@ -61,6 +61,7 @@ const POSITION = {
   input_share_bps: 7500,
   status: 'active',
   withdrawing: '0',
+  locked: '0',
   carried: '175095',
   last_cycle_yield: '109590000',
   opened_at: null,
@@ -177,6 +178,8 @@ describe('reading a cycle and a position', () => {
     ['a vault id that is not hex', { vault_id: 'x' }],
     ['a missing withdrawal amount', { withdrawing: undefined }],
     ['no last yield', { last_cycle_yield: undefined }],
+    ['no locked part', { locked: undefined }],
+    ['more locked than deposited', { principal: '5', locked: '6' }],
   ])('refuses a position with %s', (_name, change) => {
     expect(() => readPosition({ ...POSITION, ...change })).toThrow(VaultApiError);
   });
@@ -351,6 +354,15 @@ describe('the API source', () => {
     await expect(apiVaultSource.listAiBalances()).rejects.toThrow(VaultApiError);
     mockAuthRequest.mockResolvedValue(json({}));
     await expect(apiVaultSource.listAiBalances()).rejects.toThrow(VaultApiError);
+  });
+
+  it('reads the member\'s own role, and refuses one it does not know', async () => {
+    mockAuthRequest.mockResolvedValue(json({ me: { role: 'finance' } }));
+    await expect(apiVaultSource.getMe()).resolves.toEqual({ role: 'finance' });
+    for (const bad of [{ me: { role: 'admin' } }, { me: {} }, {}]) {
+      mockAuthRequest.mockResolvedValue(json(bad));
+      await expect(apiVaultSource.getMe()).rejects.toThrow(VaultApiError);
+    }
   });
 
   it('a 404 for the loan means no loan; any other refusal is a failure', async () => {

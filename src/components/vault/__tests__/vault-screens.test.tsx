@@ -294,6 +294,7 @@ describe('your positions', () => {
     expect(first.getByText(copy.POSITION_ACTIVE)).toBeInTheDocument();
     expect(first.getByText(`$0.175095 ${copy.CARRIED_NOTE}`)).toBeInTheDocument();
     expect(first.getByRole('link', { name: 'Demo USDM vault' })).toHaveAttribute('href', `/vault/${DEMO_DEPOSIT_VAULT}`);
+    expect(first.getByRole('link', { name: copy.manageLabel('Demo USDM vault') })).toHaveAttribute('href', '/vault/deposits/1');
   });
 
   it('says so when there is none', async () => {

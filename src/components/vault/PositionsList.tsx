@@ -51,6 +51,15 @@ function PositionRow({ position, vaultName }: { position: Position; vaultName: s
           )}
         </div>
       </TableCell>
+      <TableCell className="text-right">
+        <Link
+          href={`/vault/deposits/${encodeURIComponent(position.id)}`}
+          aria-label={copy.manageLabel(vaultName)}
+          className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
+        >
+          {copy.MANAGE}
+        </Link>
+      </TableCell>
     </TableRow>
   );
 }
@@ -81,7 +90,7 @@ export function PositionsList() {
   const names = new Map(vaults.data.map((vault: Vault) => [vault.id, vault.name]));
   return (
     <Card>
-      <CardContent className="overflow-x-auto pt-6">
+      <CardContent className="relative overflow-x-auto pt-6">
         <Table>
           <TableHeader>
             <TableRow>
@@ -91,6 +100,7 @@ export function PositionsList() {
               <TableHead scope="col">{copy.COL_TAKEN_AS_USAGE}</TableHead>
               <TableHead scope="col">{copy.COL_MODEL}</TableHead>
               <TableHead scope="col">{copy.COL_STATE}</TableHead>
+              <TableHead scope="col"><span className="sr-only">{copy.COL_ACTION}</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

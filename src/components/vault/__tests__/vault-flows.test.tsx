@@ -10,6 +10,7 @@ import { Balances, Statements } from '../Balances';
 import * as copy from '../copy';
 import { GetStarted } from '../GetStarted';
 import { Lending } from '../Lending';
+import { ManageDeposit } from '../ManageDeposit';
 import { NewDeposit } from '../NewDeposit';
 import { Team } from '../Team';
 
@@ -338,6 +339,168 @@ describe('Lending', () => {
     expect(await screen.findByText(copy.LOAD_FAILED_TITLE)).toBeInTheDocument();
     expect(screen.queryByText(copy.NO_LOAN_TITLE)).not.toBeInTheDocument();
     expect(screen.queryByText(copy.HEALTH_WORD.safe)).not.toBeInTheDocument();
+  });
+});
+
+const POSITION = {
+  id: '7', vault_id: DEMO_DEPOSIT_VAULT, principal: '100000000000', locked: '0', inference_bps: 2500, model: 'm1',
+  input_share_bps: 7500, status: 'active', withdrawing: '0', carried: '0', last_cycle_yield: '0', opened_at: null,
+};
+const manageAnswers = (role: string | null, position: Record<string, unknown> = POSITION) => ({
+  '/v1/positions': json({ positions: [position] }),
+  '/v1/vaults': json({ vaults: [] }),
+  '/v1/models': json({ models: [{ id: 'm1', name: 'Model one' }, { id: 'm2', name: 'Model two' }] }),
+  '/v1/org/me': role === null ? json({}, 503) : json({ me: { role } }),
+});
+
+describe('managing one deposit', () => {
+  const withdrawButton = () => within(screen.getByRole('heading', { name: copy.WITHDRAW_TITLE }).closest('form') as HTMLElement).getByRole('button', { name: copy.REVIEW_WITHDRAW_BUTTON });
+  const shareButton = () => within(screen.getByRole('heading', { name: copy.SHARE_TITLE }).closest('form') as HTMLElement).getByRole('button', { name: copy.REVIEW_SHARE_CHANGE });
+
+  it('shows what is free and what must stay behind because of a loan', async () => {
+    show(<ManageDeposit id="1" />);
+    expect(await screen.findByText(copy.manageIntro('Demo USDM vault'))).toBeInTheDocument();
+    expect(screen.getByText('$87,500.00')).toBeInTheDocument();
+    expect(screen.getByText('$12,500.00')).toBeInTheDocument();
+    expect(screen.getByText(copy.WITHDRAW_LOCKED_NOTE)).toBeInTheDocument();
+    expect(screen.getByText(copy.WITHDRAW_TIMING)).toBeInTheDocument();
+  });
+
+  it('fills in exactly what is free, and refuses one cent more', async () => {
+    const user = userEvent.setup();
+    show(<ManageDeposit id="1" />);
+    const field = await screen.findByLabelText(copy.WITHDRAW_AMOUNT);
+    await user.click(screen.getByRole('button', { name: copy.WITHDRAW_ALL }));
+    expect(field).toHaveValue('87500');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, '87500.01');
+    expect(screen.getByRole('alert')).toHaveTextContent(copy.WITHDRAW_PROBLEM.above_free);
+    await user.click(withdrawButton());
+    expect(screen.queryByText(copy.ACTION_NOT_SENT_TITLE)).not.toBeInTheDocument();
+  });
+
+  it('a withdrawal says nothing was sent, keeps the amount, and calls no service', async () => {
+    const user = userEvent.setup();
+    show(<ManageDeposit id="1" />);
+    const field = await screen.findByLabelText(copy.WITHDRAW_AMOUNT);
+    await user.type(field, '1000');
+    await user.click(withdrawButton());
+    const notice = screen.getByRole('alert');
+    expect(notice).toHaveTextContent(copy.ACTION_NOT_SENT_TITLE);
+    expect(notice).toHaveTextContent(/No money moved/);
+    expect(notice).toHaveFocus();
+    expect(field).toHaveValue('1000');
+    expect(mockAuthRequest).not.toHaveBeenCalled();
+  });
+
+  it('with no amount, the withdrawal says what is missing', async () => {
+    const user = userEvent.setup();
+    show(<ManageDeposit id="1" />);
+    await screen.findByLabelText(copy.WITHDRAW_AMOUNT);
+    await user.click(withdrawButton());
+    expect(screen.getByRole('alert')).toHaveTextContent(copy.WITHDRAW_PROBLEM.empty);
+  });
+
+  it('the AI share can be changed, takes effect next cycle, and an unchanged share cannot be sent', async () => {
+    const user = userEvent.setup();
+    const { fireEvent } = await import('@testing-library/react');
+    show(<ManageDeposit id="1" />);
+    const slider = await screen.findByLabelText(copy.SHARE_NEW);
+    expect(screen.getByText(copy.SHARE_UNCHANGED)).toBeInTheDocument();
+    expect(shareButton()).toBeDisabled();
+    fireEvent.change(slider, { target: { value: '5000' } });
+    expect(screen.getByText(copy.SHARE_EFFECT)).toBeInTheDocument();
+    await user.click(shareButton());
+    expect(screen.getByRole('alert')).toHaveTextContent(copy.ACTION_NOT_SENT_TITLE);
+  });
+
+  it('a change of model alone is a change', async () => {
+    const user = userEvent.setup();
+    use('api');
+    answer(manageAnswers('finance'));
+    show(<ManageDeposit id="7" />);
+    await user.selectOptions(await screen.findByLabelText(copy.FIELD_MODEL), 'm2');
+    expect(shareButton()).toBeEnabled();
+  });
+
+  it.each([
+    ['developer', copy.ROLE_NOT_ALLOWED],
+    ['viewer', copy.ROLE_NOT_ALLOWED],
+    [null, copy.ROLE_UNKNOWN],
+  ])('a member with role %p sees everything, cannot act, and is told who can', async (role, line) => {
+    const user = userEvent.setup();
+    use('api');
+    answer(manageAnswers(role));
+    show(<ManageDeposit id="7" />);
+    const note = await screen.findByRole('note');
+    expect(note).toHaveTextContent(line);
+    expect(screen.getByText('$100,000.00')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(copy.WITHDRAW_AMOUNT), '1000');
+    expect(withdrawButton()).toHaveAttribute('aria-disabled', 'true');
+    expect(withdrawButton()).toHaveAccessibleDescription(line);
+    await user.click(withdrawButton());
+    // A real change, so only the role stands in the way.
+    await user.selectOptions(screen.getByLabelText(copy.FIELD_MODEL), 'm2');
+    await user.click(shareButton());
+    expect(screen.queryByText(copy.ACTION_NOT_SENT_TITLE)).not.toBeInTheDocument();
+  });
+
+  it.each(['owner', 'finance'])('a member with role %s sees no such line', async (role) => {
+    use('api');
+    answer(manageAnswers(role));
+    show(<ManageDeposit id="7" />);
+    await screen.findByLabelText(copy.WITHDRAW_AMOUNT);
+    await screen.findByRole('button', { name: copy.WITHDRAW_ALL });
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    expect(withdrawButton()).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('says so when there is no such deposit', async () => {
+    show(<ManageDeposit id="../1" />);
+    expect(await screen.findByText(copy.DEPOSIT_NOT_FOUND_TITLE)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: copy.BACK_TO_DEPOSITS })).toHaveAttribute('href', '/vault/deposits');
+  });
+
+  it('a failed load is a failure, not "no such deposit"', async () => {
+    use('api');
+    answer({ ...manageAnswers('owner'), '/v1/positions': json({}, 503) });
+    show(<ManageDeposit id="7" />);
+    expect(await screen.findByText(copy.LOAD_FAILED_TITLE)).toBeInTheDocument();
+    expect(screen.queryByText(copy.DEPOSIT_NOT_FOUND_TITLE)).not.toBeInTheDocument();
+  });
+});
+
+describe('who may act, on the other money screens', () => {
+  it('a developer can fill in a deposit but not send it, and is told who can', async () => {
+    const user = userEvent.setup();
+    use('api');
+    answer({
+      '/v1/vaults': json({ vaults: [{
+        id: DEMO_DEPOSIT_VAULT, name: 'V', kind: 'deposit', curator: 'C', risk: null, past_yield: null, last_cycle_rate: null,
+        deposit_asset: 'USDM', status: 'open', strategy: 's', total_deposits: '0', cap: null, min_deposit: '0',
+        fees: { ai_bps: 0, creator_bps: 0, keeper_fee: '0', redemption_bps: 0 }, cycle: 1, cycle_ends_at: null,
+      }] }),
+      '/v1/models': json({ models: [{ id: 'm1', name: 'Model one' }] }),
+      '/v1/org/me': json({ me: { role: 'developer' } }),
+    });
+    show(<NewDeposit vaultId={null} />);
+    await user.type(await screen.findByLabelText(copy.FIELD_AMOUNT), '1000');
+    await user.click(screen.getByLabelText(copy.ACKNOWLEDGE));
+    expect(await screen.findByRole('note')).toHaveTextContent(copy.ROLE_NOT_ALLOWED);
+    const button = screen.getByRole('button', { name: copy.REVIEW_AND_SIGN });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    await user.click(button);
+    expect(screen.queryByText(copy.SIGN_NOT_READY_TITLE)).not.toBeInTheDocument();
+    expect(screen.getByText(copy.NO_ESTIMATE)).toBeInTheDocument();
+  });
+
+  it('a viewer sees the loan and the line naming who can act', async () => {
+    use('api');
+    answer({ '/v1/loan': loanWith({}), '/v1/org/me': json({ me: { role: 'viewer' } }) });
+    show(<Lending />);
+    expect(await screen.findByRole('note')).toHaveTextContent(copy.ROLE_NOT_ALLOWED);
+    expect(screen.getByText(copy.HEALTH_WORD.safe)).toBeInTheDocument();
   });
 });
 

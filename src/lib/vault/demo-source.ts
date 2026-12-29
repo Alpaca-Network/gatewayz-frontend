@@ -102,6 +102,7 @@ const POSITIONS = [
     id: '1',
     vault_id: DEMO_DEPOSIT_VAULT,
     principal: '100000000000',
+    locked: '12500000000',
     inference_bps: 10000,
     model: 'demo-model-1',
     input_share_bps: 7500,
@@ -187,6 +188,10 @@ export const demoVaultSource: VaultSource = {
 
   async listMembers() {
     return MEMBERS.map(readMember);
+  },
+
+  async getMe() {
+    return { role: 'owner' as const };
   },
 
   async listAudit() {
