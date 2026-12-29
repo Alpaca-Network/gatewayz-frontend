@@ -73,12 +73,42 @@ describe('getInferenceBalance', () => {
   });
 });
 
+describe('an answer in another shape is a fault, not an empty balance', () => {
+  it.each([
+    ['no balances', { org_id: 'org-1' }],
+    ['balances that are not a list', { balances: {} }],
+    ['a row without a model', { balances: [{ ...ROW, model: '' }] }],
+    ['a row whose model is not text', { balances: [{ ...ROW, model: 5 }] }],
+    ['a series that is not a whole number', { balances: [{ ...ROW, series: 1.5 }] }],
+    ['a series sent as text', { balances: [{ ...ROW, series: '1' }] }],
+    ['a negative series', { balances: [{ ...ROW, series: -1 }] }],
+    ['a missing series', { balances: [{ ...ROW, series: undefined }] }],
+  ])('%s', async (_name, data) => {
+    mockAuthRequest.mockResolvedValue(json({ success: true, data }));
+    await expect(getInferenceBalance()).rejects.toThrow(/could not be read/);
+  });
+
+  it('an account with no balance yet is an empty list, which is fine', async () => {
+    mockAuthRequest.mockResolvedValue(json({ success: true, data: { org_id: 'org-1', balances: [] } }));
+    await expect(getInferenceBalance()).resolves.toMatchObject({ balances: [] });
+  });
+});
+
 describe('owner keys', () => {
-  it('lists the linked keys and drops a malformed one', async () => {
+  it('lists the linked keys', async () => {
     mockAuthRequest.mockResolvedValue(
-      json({ data: { owner_keys: [{ key_hash: KEY_HASH, linked_at: '2026-12-28T17:05:00+00:00' }, { key_hash: 'zz' }] } }),
+      json({ data: { owner_keys: [{ key_hash: KEY_HASH, linked_at: '2026-12-28T17:05:00+00:00' }] } }),
     );
     await expect(getLinkedOwnerKeys()).resolves.toEqual([{ keyHash: KEY_HASH, linkedAt: '2026-12-28T17:05:00+00:00' }]);
+  });
+
+  it.each([
+    ['a malformed key among good ones', { owner_keys: [{ key_hash: KEY_HASH }, { key_hash: 'zz' }] }],
+    ['no list', {}],
+    ['a list that is not one', { owner_keys: 'none' }],
+  ])('fails on %s rather than showing fewer links than there are', async (_name, data) => {
+    mockAuthRequest.mockResolvedValue(json({ data }));
+    await expect(getLinkedOwnerKeys()).rejects.toThrow(/linked wallets could not be read/);
   });
 
   it('lists nothing when the backend has it switched off (404)', async () => {
@@ -154,6 +184,11 @@ describe('error copy', () => {
     [451, 'attestation_required', /Confirm you are not/],
   ])('a %s (%s) link failure', (status, code, expected) => {
     expect(describeOwnerLinkError(new CardanoLinkApiError(status, 'x', code))).toMatch(expected);
+  });
+
+  it('says what to do when a hardware wallet signed a shortened message', () => {
+    const error = new CardanoLinkApiError(401, 'hashed_payload_unsupported');
+    expect(describeOwnerLinkError(error)).toMatch(/Hardware wallets often do this/);
   });
 
   it('has a plain line for anything else', () => {

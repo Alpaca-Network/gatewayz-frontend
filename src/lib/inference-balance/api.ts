@@ -84,14 +84,16 @@ export async function getInferenceBalance(): Promise<InferenceBalance | null> {
   const response = await makeAuthenticatedRequest(`${API_BASE_URL}/inference-balance`);
   if (response.status === 404) return null;
   const d = asObject(await readJson(response));
-  const rows = Array.isArray(d.balances) ? d.balances.map(asObject) : [];
+  // An answer in another shape is a fault, never "you have no balance".
+  if (!Array.isArray(d.balances)) throw unreadable('The inference balance could not be read.');
+  const rows = d.balances.map(asObject);
   const share = d.balance_share_bps;
   return {
     orgId: toNullableString(d.org_id),
     balanceShareBps: typeof share === 'number' && Number.isInteger(share) && share >= 0 && share <= 10_000 ? share : null,
     balances: rows.map((r) => ({
-      model: String(r.model ?? ''),
-      series: typeof r.series === 'number' && Number.isInteger(r.series) ? r.series : 0,
+      model: nonEmptyText(r.model),
+      series: wholeSeries(r.series),
       gatewayModels: Array.isArray(r.gateway_models) ? r.gateway_models.filter((m): m is string => typeof m === 'string') : [],
       input: amounts(r.input),
       output: amounts(r.output),
@@ -100,11 +102,27 @@ export async function getInferenceBalance(): Promise<InferenceBalance | null> {
   };
 }
 
-function ownerKey(value: unknown): LinkedOwnerKey | null {
+const unreadable = (message: string) => new CardanoLinkApiError(500, message);
+
+function nonEmptyText(value: unknown): string {
+  if (typeof value !== 'string' || value === '') throw unreadable('The inference balance could not be read.');
+  return value;
+}
+
+function wholeSeries(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw unreadable('The inference balance could not be read.');
+  }
+  return value;
+}
+
+/** A row that is not a linked key is a fault: hiding it would hide a link. */
+function ownerKey(value: unknown): LinkedOwnerKey {
   const k = asObject(value);
-  return typeof k.key_hash === 'string' && KEY_HASH.test(k.key_hash)
-    ? { keyHash: k.key_hash, linkedAt: toNullableString(k.linked_at) }
-    : null;
+  if (typeof k.key_hash !== 'string' || !KEY_HASH.test(k.key_hash)) {
+    throw unreadable('The linked wallets could not be read.');
+  }
+  return { keyHash: k.key_hash, linkedAt: toNullableString(k.linked_at) };
 }
 
 /** GET /inference-balance/owner-keys (Bearer): the linked payment keys, oldest first. */
@@ -112,7 +130,8 @@ export async function getLinkedOwnerKeys(): Promise<LinkedOwnerKey[]> {
   const response = await makeAuthenticatedRequest(`${API_BASE_URL}/inference-balance/owner-keys`);
   if (response.status === 404) return [];
   const keys = asObject(await readJson(response)).owner_keys;
-  return Array.isArray(keys) ? keys.map(ownerKey).filter((k): k is LinkedOwnerKey => k !== null) : [];
+  if (!Array.isArray(keys)) throw unreadable('The linked wallets could not be read.');
+  return keys.map(ownerKey);
 }
 
 /** POST /auth/wallet/cardano/owner/nonce (Bearer): the message the payment key signs. */
@@ -151,10 +170,13 @@ export async function linkOwnerKey(input: {
       not_us_ca_person: input.notUsCaPerson ?? false,
     }),
   });
-  const linked = ownerKey(asObject(await readJson(response)).owner_key);
   // No key in the answer is treated as a failed link, never shown as success.
-  if (!linked) throw new Error('The link was not confirmed');
-  return linked;
+  const answer = asObject(await readJson(response)).owner_key; // a refusal is thrown here, as sent
+  try {
+    return ownerKey(answer);
+  } catch {
+    throw new Error('The link was not confirmed');
+  }
 }
 
 /** DELETE /inference-balance/owner-keys/{key_hash} (Bearer). */
@@ -174,6 +196,9 @@ export function describeOwnerLinkError(error: unknown): string {
   if (cardanoLinkRefusalOf(error) || isPaymentMethodRequired(error)) return describeCardanoLinkError(error);
   if (error instanceof CardanoLinkApiError) {
     if (error.status === 404) return 'Wallet linking is not available for this account yet.';
+    if (error.detail === 'hashed_payload_unsupported') {
+      return 'This wallet signed a shortened form of the message, which cannot be checked. Hardware wallets often do this. Use a software wallet that holds the same key.';
+    }
     if (error.status === 409) return 'This wallet is linked to another Gatewayz account. Unlink it there first.';
     if (error.status === 422) {
       return 'This address cannot be linked. Use a regular Cardano wallet on the right network (not a script address).';
