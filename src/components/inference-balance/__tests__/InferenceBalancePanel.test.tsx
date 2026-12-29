@@ -184,6 +184,10 @@ describe('InferenceBalancePanel', () => {
       await connectEternl(user);
       expect(mockConnect).toHaveBeenCalledWith('eternl', 'mainnet');
 
+      // The step changed: focus is on its heading, and the user is told what to read.
+      expect(screen.getByRole('heading', { name: copy.STEP_CONFIRM })).toHaveFocus();
+      expect(screen.getByText(copy.READ_BEFORE_SIGNING)).toBeInTheDocument();
+
       const sign = screen.getByRole('button', { name: copy.SIGN_AND_LINK });
       expect(sign).toBeDisabled();
       await user.click(sign);
@@ -198,8 +202,14 @@ describe('InferenceBalancePanel', () => {
         }),
       );
       expect(mockToast).toHaveBeenCalledWith({ title: copy.LINKED_OK, description: copy.shortKey(KEY_HASH) });
-      // Back to choosing a wallet.
+      // Back to choosing a wallet, with focus on that step's heading.
       expect(await screen.findByRole('button', { name: /Eternl/ })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: copy.STEP_CHOOSE })).toHaveFocus();
+    });
+
+    it('does not take focus when the page first loads', () => {
+      render(<InferenceBalancePanel />);
+      expect(screen.getByRole('heading', { name: copy.STEP_CHOOSE })).not.toHaveFocus();
     });
 
     it('asks for the preprod testnet in a test-network build', async () => {

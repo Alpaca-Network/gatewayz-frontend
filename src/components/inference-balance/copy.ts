@@ -66,6 +66,10 @@ export const WALLET_SAFETY_NOTE =
   'Linking asks your wallet to sign one message. It sends no transaction and moves no funds.';
 export const STEP_CHOOSE = 'Choose your wallet';
 export const STEP_CONFIRM = 'Confirm and sign';
+// The message names the Gatewayz account by its number, which this page is
+// not sent, so the page cannot show it: the user is told where to read it.
+export const READ_BEFORE_SIGNING =
+  'Your wallet will show the message before you sign. It names a Gatewayz account number and the address above. Sign only if both are yours.';
 export const NETWORK_NOTE_MAINNET = 'Your wallet must be on Cardano mainnet.';
 export const NETWORK_NOTE_PREPROD = 'Your wallet must be on the Cardano preprod testnet.';
 export const DETECTING = 'Looking for Cardano wallets in this browser…';

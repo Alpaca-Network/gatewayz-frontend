@@ -7,7 +7,7 @@
 // src/app/settings/inference-balance/page.tsx only while the build flag is on
 // (src/lib/inference-balance/flag.ts).
 import Link from 'next/link';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Copy, ShieldCheck, Wallet as WalletIcon } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
@@ -279,6 +279,19 @@ function LinkFlow({ hasLinked }: { hasLinked: boolean }) {
 
   const detect = useCallback(() => setWallets(detectCip30Wallets()), []);
 
+  // The step's content is replaced, so the element that had focus is gone.
+  // Focus goes to the new step's heading; not on first render, which would
+  // pull the page down to this card.
+  const chooseHeading = useRef<HTMLHeadingElement>(null);
+  const confirmHeading = useRef<HTMLHeadingElement>(null);
+  const stepShown = useRef<'choose' | 'confirm'>('choose');
+  useEffect(() => {
+    const step = connected ? 'confirm' : 'choose';
+    if (step === stepShown.current) return;
+    stepShown.current = step;
+    (step === 'confirm' ? confirmHeading : chooseHeading).current?.focus();
+  }, [connected]);
+
   useEffect(() => {
     detect();
     const timers = REDETECT_DELAYS_MS.map((ms) => setTimeout(detect, ms));
@@ -333,7 +346,7 @@ function LinkFlow({ hasLinked }: { hasLinked: boolean }) {
 
         {!regionBlocked && !connected && (
           <section aria-labelledby={`${id}-choose`} className="flex flex-col gap-3">
-            <h3 id={`${id}-choose`} className="text-sm font-semibold">{copy.STEP_CHOOSE}</h3>
+            <h3 id={`${id}-choose`} ref={chooseHeading} tabIndex={-1} className="text-sm font-semibold outline-none">{copy.STEP_CHOOSE}</h3>
             <p className="text-sm text-muted-foreground">
               {network === 'preprod' ? copy.NETWORK_NOTE_PREPROD : copy.NETWORK_NOTE_MAINNET}
             </p>
@@ -371,12 +384,13 @@ function LinkFlow({ hasLinked }: { hasLinked: boolean }) {
 
         {!regionBlocked && connected && (
           <section aria-labelledby={`${id}-confirm`} className="flex flex-col gap-4">
-            <h3 id={`${id}-confirm`} className="text-sm font-semibold">{copy.STEP_CONFIRM}</h3>
+            <h3 id={`${id}-confirm`} ref={confirmHeading} tabIndex={-1} className="text-sm font-semibold outline-none">{copy.STEP_CONFIRM}</h3>
             <div className="flex flex-col gap-1 rounded-lg border bg-muted/30 p-4">
               <span className="text-xs text-muted-foreground">{copy.CONNECTED_AS}</span>
               <span className="break-all font-mono text-sm">{connected.address}</span>
               <span className="text-xs text-muted-foreground">{copy.SAME_ADDRESS_NOTE}</span>
             </div>
+            <p className="text-sm text-muted-foreground">{copy.READ_BEFORE_SIGNING}</p>
 
             <div className="flex items-start gap-3">
               <Checkbox
