@@ -1,0 +1,169 @@
+// The wording of getting started, the deposit flow, Lending and Team and
+// limits. Re-exported from copy.ts, so screens and tests read one module.
+//
+// Two rules from "how the front end works":
+//   - customers see "deposit", "AI share", "AI balance", "cycle",
+//     "automatic repayment" and "independent check", never the internal words;
+//   - no number that belongs to a vault's or a loan's terms is written here.
+//     Lengths, fees, limits and thresholds are passed in from the data.
+
+// ---- Getting started
+export const START_TITLE = 'Get started with Vault';
+export const START_INTRO = 'Six steps. Your first AI credit arrives after your first cycle ends.';
+export const stepsDone = (done: number, total: number) => `${done} of ${total} done`;
+export const START_WHO = 'Only an owner or finance member can link a wallet, verify the business or deposit.';
+export const START_READ_ONLY = 'You can follow progress here. An owner or finance member in your organization does the money steps.';
+export const STEP_STATE = { done: 'Done', next: 'Next step', later: 'Later', not_needed: 'Not needed' } as const;
+export const STEP_TITLE = {
+  eligible: 'Confirm you are eligible',
+  terms: 'Read the terms and the risk notice',
+  wallet: 'Link a Cardano wallet',
+  verification: 'Verify your business',
+  first_deposit: 'Make your first deposit',
+  first_use: 'Use your AI balance',
+} as const;
+export const STEP_ELIGIBLE_DONE = 'We checked your country. Vault and Lending are available to you.';
+export const STEP_ELIGIBLE_TODO = 'We check your country automatically. If Vault is not available where you are, we say so here.';
+export const STEP_TERMS_TODO = 'A plain-words summary sits above the full text.';
+export const termsAccepted = (date: string, version: string) => `Accepted on ${date}. Version ${version}.`;
+export const STEP_WALLET_TODO = 'You prove you own the wallet by signing a message, which costs nothing. All admins are notified.';
+export const walletLinked = (wallet: string) =>
+  `${wallet} is linked. You proved you own it by signing a message, which costs nothing. All admins were notified.`;
+export const LINK_WALLET = 'Link a wallet';
+export const onlyAbove = (amount: string) => `Only above ${amount}`;
+export const verificationBody = (amount: string) => `Needed only if your deposits or loans go above ${amount}.`;
+export const STEP_DEPOSIT_BODY = 'Choose a vault, an amount and how much of the yield you want as AI. You sign once in your wallet.';
+export const MAKE_A_DEPOSIT = 'Make a deposit';
+export const STEP_USE_BODY = 'Nothing to change. Your existing API keys spend AI balance first, then your card.';
+
+export const AFTER_TITLE = 'What happens after you deposit';
+export const AFTER_STEPS = [
+  'Your deposit is confirmed on Cardano.',
+  'The vault earns for the rest of the cycle.',
+  'When the cycle ends, the yield is measured and checked independently.',
+  'Your AI balance is credited. We email you.',
+] as const;
+export const walletWait = (hours: number) => `A newly linked wallet waits ${hours} hours before its first credit, as a safety check.`;
+export const RISKS_TITLE = 'The risks, in plain words';
+export const RISKS_BODY =
+  'Yield changes every cycle and can be zero. The strategy a vault uses can lose money. Deposits are not insured. You can withdraw at any time the strategy allows.';
+
+// ---- New deposit
+export const DEPOSIT_TITLE = 'New deposit';
+export const DEPOSIT_INTRO_NONE = 'Choose a vault. You keep your deposit and can withdraw it.';
+export const depositIntro = (vault: string, curator: string) =>
+  `${vault}, curated by ${curator}. You keep your deposit and can withdraw it.`;
+export const FLOW_STEPS = ['Amount', 'AI share', 'Review', 'Sign in wallet'] as const;
+export const FLOW_LABEL = 'Steps of this deposit';
+export const FIELD_VAULT = 'Vault';
+export const FIELD_AMOUNT = 'Amount';
+export const amountHint = (minimum: string, room: string | null) =>
+  room === null ? `Minimum ${minimum}` : `Minimum ${minimum} · Vault has room for ${room} more`;
+export const AMOUNT_PROBLEM = {
+  not_open: 'This vault is not taking deposits now. Withdrawals still work.',
+  empty: 'Enter an amount in dollars, for example 1000 or 1000.50.',
+  below_minimum: 'This is below the vault’s minimum.',
+  above_room: 'This is more than the vault has room for.',
+} as const;
+export const NO_OPEN_VAULT = 'No vault is open for deposits right now.';
+export const FIELD_SHARE = 'How much of the yield do you want as AI?';
+export const SHARE_SCALE_LOW = '0%: all cash';
+export const SHARE_SCALE_HIGH = '100%: all AI';
+export const EST_AS_AI = 'As AI, per cycle';
+export const EST_AS_CASH = 'As cash, per cycle';
+export const claimableIn = (asset: string) => `claimable in ${asset}`;
+export const estimateBasis = (yieldText: string, perText: string) =>
+  `Estimate based on the last cycle (${yieldText} on ${perText}). Past results are not a promise. You can change this at any time; it takes effect next cycle.`;
+export const NO_ESTIMATE = 'This vault has not finished a cycle yet, so there is no past result to estimate from.';
+export const NO_REQUEST_ESTIMATE = 'no request estimate for this model';
+export const FIELD_MODEL = 'Which model should the AI be for?';
+export const NO_MODELS = 'No model can be paid for with AI balance yet. Set the AI share to 0% to take the yield as cash.';
+export const MODEL_NOTE = 'If a model is retired, unused balance moves to its replacement at no cost.';
+export const REVIEW_TITLE = 'Review';
+export const REVIEW_DEPOSIT = 'You deposit';
+export const REVIEW_SHARE = 'Yield taken as AI';
+export const REVIEW_AI_FEE = 'Fee when yield becomes AI';
+export const REVIEW_NETWORK_FEE = 'Network fee';
+export const REVIEW_NETWORK_FEE_VALUE = 'Shown by your wallet';
+export const REVIEW_FIRST_CREDIT = 'First credit';
+export const REVIEW_FIRST_CREDIT_VALUE = 'After the cycle ends';
+export const REVIEW_WITHDRAW = 'Withdraw';
+export const REVIEW_WITHDRAW_VALUE = 'Any time the strategy allows';
+export const ACKNOWLEDGE = 'I understand that yield varies, that the strategy can lose money, and that deposits are not insured.';
+export const REVIEW_AND_SIGN = 'Review and sign in wallet';
+export const KEYS_NOTE = 'We never hold your keys. Your wallet shows the exact transaction.';
+export const SIGN_NOT_READY_TITLE = 'Nothing was sent';
+export const SIGN_NOT_READY_BODY =
+  'Signing in a wallet is not connected yet, so this deposit cannot be made from this page. No money moved. What you entered is still in the form.';
+export const BACK_TO_FORM = 'Back to the form';
+export const MONEY_TITLE = 'Where your money goes';
+export const MONEY_BODY = 'Into the vault contract, then the approved strategy. No one, including Gatewayz, can send it anywhere except back to you.';
+export const SEE_VAULT_PAGE = 'See the vault’s page';
+
+// ---- Lending
+export const LENDING_TITLE = 'Lending';
+export const LENDING_INTRO = 'Borrow AI against your Vault deposit. The deposit keeps earning while it backs the loan.';
+export const NO_LOAN_TITLE = 'You have no loan';
+export const NO_LOAN_BODY =
+  'You can borrow AI against a deposit. The loan is in dollars and pays for AI only: you never receive stablecoins, and unused AI cannot be returned for cash. The limit, the rate and the automatic repayment rule are shown before you sign anything.';
+export const TILE_PLEDGED = 'Pledged deposit';
+export const TILE_PLEDGED_NOTE = 'still earning';
+export const TILE_OWED = 'You owe';
+export const TILE_OWED_NOTE = 'in dollars, never in AI';
+export const TILE_ROOM = 'You can still borrow';
+export const limitIs = (share: string) => `limit is ${share} of the deposit`;
+export const TILE_HEALTH = 'Loan health';
+export const HEALTH_WORD = { safe: 'Safe', close: 'Getting close', warning: 'Warning' } as const;
+export const debtIs = (share: string) => `debt is ${share} of deposit`;
+export const BAR_TITLE = 'How close is this loan to automatic repayment?';
+export const BAR_SUBTITLE = 'Debt as a share of your deposit';
+export const barYou = (share: string) => `You: ${share}`;
+export const BAR_LIMIT = 'Borrowing limit';
+export const BAR_AUTO_REPAY = 'Automatic repayment';
+export const autoRepayRule = (line: string, penalty: string, warnings: string) =>
+  `If the debt reaches ${line} of your deposit, the deposit repays the whole loan by itself, with a ${penalty} penalty. What is left stays yours. We warn you by email and here at ${warnings}.`;
+export const DRAW_TITLE = 'Draw more AI';
+export const DRAW_AMOUNT = 'Amount in dollars';
+export const DRAW_DEBT_AFTER = 'Debt after this draw';
+export const debtAfter = (amount: string, share: string) => `${amount} (${share} of deposit)`;
+export const DRAW_INTEREST = 'Interest';
+export const DRAW_ABOVE_LIMIT = 'This would take the debt past the borrowing limit.';
+export const DRAW_AI = 'Draw AI';
+export const REPAY = 'Repay';
+export const CLOSE_LOAN = 'Close loan';
+export const LOAN_ACTIONS_NOT_READY =
+  'Drawing, repaying and closing need a signature in your wallet, which is not connected yet. The figures above are worked out from your loan; nothing is sent from this page.';
+export const LOAN_AI_ONLY = 'Loans pay for AI only. You never receive stablecoins, and unused AI cannot be returned for cash.';
+export const INTEREST_TITLE = 'Who pays the interest';
+export const INTEREST_FROM_YIELD = 'Your deposit’s yield pays it first. Last cycle:';
+export const INTEREST_NOT_FROM_YIELD = 'Interest is added to what you owe. Last cycle:';
+export const INTEREST_NO_CYCLE = 'No cycle has finished since the loan opened.';
+export const INTEREST_YIELD = 'Yield earned';
+export const INTEREST_CHARGED = 'Interest';
+export const INTEREST_LEFT = 'Left for you, as AI';
+
+// ---- AI balances and statements
+export const BALANCES_TITLE = 'AI balances';
+export const BALANCES_INTRO = 'What your AI balance pays for, per model. Your API keys spend it first, then your card.';
+export const STATEMENTS_TITLE = 'Statements';
+export const STATEMENTS_INTRO = 'A record of every cycle, credit, draw and repayment on your account.';
+export const STATEMENTS_NOT_READY_TITLE = 'Statements are not available yet';
+export const STATEMENTS_NOT_READY_BODY = 'Until they are, every financial action is listed under Team and limits.';
+
+// ---- Team and limits
+export const TEAM_TITLE = 'Team and limits';
+export const TEAM_INTRO = 'Who can move money, and a record of every financial action.';
+export const MEMBERS_TITLE = 'Members';
+export const COL_MEMBER = 'Member';
+export const COL_ROLE = 'Role';
+export const COL_CAN_MOVE_MONEY = 'Can move money';
+export const ROLE_NAME = { owner: 'Owner', finance: 'Finance', developer: 'Developer', viewer: 'Viewer' } as const;
+export const YES = 'Yes';
+export const NO = 'No';
+export const NO_MEMBERS = 'No members are listed.';
+export const ROLES_TITLE = 'What each role can do';
+export const COL_ROLE_ACTION = 'Action';
+export const ROLES_NOTE = 'Money and code are kept apart: the people who can move money cannot create API keys, and the reverse.';
+export const AUDIT_TITLE = 'Recent financial actions';
+export const NO_AUDIT = 'No financial action has been recorded yet.';
+export const auditLine = (actor: string, date: string) => `${actor} · ${date}`;
