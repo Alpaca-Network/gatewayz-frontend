@@ -167,3 +167,39 @@ export const ROLES_NOTE = 'Money and code are kept apart: the people who can mov
 export const AUDIT_TITLE = 'Recent financial actions';
 export const NO_AUDIT = 'No financial action has been recorded yet.';
 export const auditLine = (actor: string, date: string) => `${actor} · ${date}`;
+
+// ---- Who may act
+export const ROLE_NOT_ALLOWED =
+  'You can see this, but not change it. An owner or finance member in your organization can make deposits, withdraw and borrow.';
+export const ROLE_UNKNOWN = 'We could not check your role, so money actions are off for now. Nothing is wrong with your deposits. Please reload.';
+
+// ---- Managing one deposit
+export const MANAGE = 'Manage';
+export const manageLabel = (vault: string) => `Manage your deposit in ${vault}`;
+export const MANAGE_TITLE = 'Your deposit';
+export const manageIntro = (vault: string) => `In ${vault}. Change how the yield is taken, or withdraw.`;
+export const DEPOSIT_NOT_FOUND_TITLE = 'No such deposit';
+export const DEPOSIT_NOT_FOUND_BODY = 'You have no deposit with this address. It may have been mistyped, or fully withdrawn.';
+export const BACK_TO_DEPOSITS = 'All your deposits';
+export const SHARE_TITLE = 'Change AI share';
+export const SHARE_NOW = 'Now';
+export const SHARE_NEW = 'New AI share';
+export const SHARE_EFFECT = 'Takes effect next cycle. The cycle in progress keeps the share it started with. You can change it back at any time.';
+export const SHARE_UNCHANGED = 'This is the share you already have.';
+export const REVIEW_SHARE_CHANGE = 'Review and sign in wallet';
+export const WITHDRAW_TITLE = 'Withdraw';
+export const WITHDRAW_FREE = 'Free to withdraw now';
+export const WITHDRAW_LOCKED = 'Must stay, because it backs your loan';
+export const WITHDRAW_LEAVING = 'Already being withdrawn';
+export const WITHDRAW_LOCKED_NOTE = 'Repay part of the loan to free more.';
+export const WITHDRAW_AMOUNT = 'Amount to withdraw';
+export const WITHDRAW_ALL = 'All that is free';
+export const WITHDRAW_PROBLEM = {
+  empty: 'Enter an amount in dollars, for example 1000 or 1000.50.',
+  above_free: 'This is more than is free to withdraw now.',
+} as const;
+export const WITHDRAW_TIMING = 'How long a withdrawal takes depends on the vault’s strategy. If there is a queue, you are told when you are queued and again when you are paid.';
+export const REVIEW_WITHDRAW_BUTTON = 'Review and sign in wallet';
+export const ACTION_NOT_SENT_TITLE = 'Nothing was sent';
+export const ACTION_NOT_SENT_BODY =
+  'Signing in a wallet is not connected yet, so this cannot be done from this page. No money moved and nothing about your deposit changed. What you entered is still in the form.';

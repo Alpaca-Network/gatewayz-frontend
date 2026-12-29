@@ -14,6 +14,7 @@ import type {
   Member,
   Onboarding,
   Position,
+  Role,
   Vault,
   VaultDetail,
   VaultModel,
@@ -72,4 +73,9 @@ export function useMembers(): UseQueryResult<Member[]> {
 
 export function useAudit(): UseQueryResult<AuditEntry[]> {
   return useQuery({ queryKey: key('audit'), queryFn: () => vaultSource().listAudit(), ...settings() });
+}
+
+/** The signed-in member's role. Until it is known, nobody is taken to be allowed to move money. */
+export function useMe(): UseQueryResult<{ role: Role }> {
+  return useQuery({ queryKey: key('me'), queryFn: () => vaultSource().getMe(), ...settings() });
 }

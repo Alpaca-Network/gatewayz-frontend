@@ -12,6 +12,7 @@ import { dollarsToMicros, formatBps, formatDollars, formatDollarsShort } from '@
 import { debtShareBps, healthOf, leftAfterInterestMicros, previewDraw, roomToBorrowMicros } from '@/lib/vault/loan';
 import type { Loan } from '@/lib/vault/types';
 import { useLoan } from '@/lib/vault/use-vault';
+import { AccessNote } from './access';
 import * as copy from './copy';
 import { LoadFailed, LoadingRows } from './parts';
 import { ACCENT_BUTTON, LABEL, PageHeader, Panel, PLAIN_BUTTON, Tile } from './ui';
@@ -136,6 +137,7 @@ function LoanView({ loan }: { loan: Loan }) {
   const health = healthOf(shareBps, loan.terms);
   return (
     <>
+      <AccessNote />
       <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Tile label={copy.TILE_PLEDGED} value={formatDollarsShort(loan.pledgedMicros)} note={copy.TILE_PLEDGED_NOTE} />
         <Tile label={copy.TILE_OWED} value={formatDollarsShort(loan.debtMicros)} note={copy.TILE_OWED_NOTE} />

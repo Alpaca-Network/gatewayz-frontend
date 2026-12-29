@@ -271,10 +271,15 @@ export function readCycle(value: unknown): CycleResult {
 
 export function readPosition(value: unknown): Position {
   const p = row(value, 'a position');
+  const principalMicros = amount(p.principal, "a position's principal");
+  const lockedMicros = amount(p.locked, "a position's locked part");
+  // More locked than deposited cannot be true: refuse it rather than show a free amount built on it.
+  if (BigInt(lockedMicros) > BigInt(principalMicros)) throw unreadable("a position's locked part");
   return {
     id: text(p.id, 'a position id'),
     vaultId: matching(p.vault_id, VAULT_ID, "a position's vault"),
-    principalMicros: amount(p.principal, "a position's principal"),
+    principalMicros,
+    lockedMicros,
     inferenceBps: bps(p.inference_bps, "a position's usage share"),
     model: textOrNull(p.model, "a position's model"),
     inputShareBps: bps(p.input_share_bps, "a position's input share"),
@@ -347,6 +352,11 @@ export const apiVaultSource: VaultSource = {
   async listMembers() {
     const answer = await body(await get('/v1/org/members'));
     return list(answer.members, 'a list of members').map(readMember);
+  },
+
+  async getMe() {
+    const me = row((await body(await get('/v1/org/me'))).me, 'your membership');
+    return { role: oneOf(me.role, ROLES, 'your role') };
   },
 
   async listAudit() {

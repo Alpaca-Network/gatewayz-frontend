@@ -95,6 +95,8 @@ export interface Position {
   /** Of the usage, the share taken as input tokens (PRD VLT-3). */
   inputShareBps: number;
   status: PositionStatus;
+  /** The part that must stay behind because it backs a loan; "0" with no loan. */
+  lockedMicros: string;
   /** Requested and not yet paid out; "0" when no withdrawal is open. */
   withdrawingMicros: string;
   /** Yield below the smallest payout, carried to the next cycle (PRD VLT-15). */
@@ -212,6 +214,8 @@ export interface VaultSource {
   /** Null when the account has no loan. */
   getLoan(): Promise<Loan | null>;
   listMembers(): Promise<Member[]>;
+  /** The signed-in member's own role in the organization. */
+  getMe(): Promise<{ role: Role }>;
   /** The most recent financial actions, newest first. */
   listAudit(): Promise<AuditEntry[]>;
 }

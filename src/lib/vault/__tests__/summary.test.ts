@@ -32,6 +32,7 @@ const position = (vaultId: string, principal: string, inferenceBps: number, last
   model: null,
   inputShareBps: 7500,
   status: 'active',
+  lockedMicros: '0',
   withdrawingMicros: '0',
   carriedMicros: '0',
   lastCycleYieldMicros: lastYield,
