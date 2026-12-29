@@ -20,6 +20,7 @@ import type {
   AiBalance,
   AuditEntry,
   CycleResult,
+  LendingPool,
   Loan,
   LoanTerms,
   Member,
@@ -119,6 +120,7 @@ export function readVault(value: unknown): Vault {
     lastCycleRate: readLastCycleRate(v.last_cycle_rate),
     depositAsset: text(v.deposit_asset, "a vault's deposit asset"),
     status: oneOf(v.status, VAULT_STATUSES, "a vault's status"),
+    pausedSince: v.status === 'paused' ? textOrNull(v.paused_since, 'when a vault was paused') : null,
     strategy: text(v.strategy, "a vault's strategy"),
     totalDepositsMicros: amount(v.total_deposits, "a vault's deposits"),
     capMicros: v.cap === null || v.cap === undefined ? null : amount(v.cap, "a vault's cap"),
@@ -132,6 +134,31 @@ export function readVault(value: unknown): Vault {
     cycle: wholeNumber(v.cycle, 'a cycle number'),
     cycleEndsAt: textOrNull(v.cycle_ends_at, "a cycle's end time"),
   };
+}
+
+/**
+ * The lending figures of a credit vault. A credit vault without them is
+ * unreadable: nobody lends on figures that are missing. Any other vault has none.
+ */
+export function readPool(value: unknown, vault: Pick<Vault, 'kind' | 'totalDepositsMicros'>): LendingPool | null {
+  if (vault.kind !== 'lend') return null;
+  const p = row(value, "a credit vault's lending figures");
+  const pool: LendingPool = {
+    lentOutMicros: amount(p.lent_out, 'the amount lent out'),
+    availableNowMicros: amount(p.available_now, 'the amount that can be withdrawn now'),
+    queuedWithdrawalsMicros: amount(p.queued_withdrawals, 'the withdrawals waiting'),
+    insuranceFundMicros: amount(p.insurance_fund, 'the insurance fund'),
+    lentCapBps: bps(p.lent_cap_bps, 'the cap on the share lent'),
+    interestToFundBps: bps(p.interest_to_fund_bps, "the fund's share of interest"),
+  };
+  const total = BigInt(vault.totalDepositsMicros);
+  const lent = BigInt(pool.lentOutMicros);
+  // What can leave now is never more than what is not lent. No amount is
+  // negative, so this also refuses more lent than the vault holds.
+  if (BigInt(pool.availableNowMicros) > total - lent) {
+    throw unreadable("a credit vault's lending figures");
+  }
+  return pool;
 }
 
 function readPastYield(value: unknown): Vault['pastYield'] {
@@ -318,9 +345,11 @@ export const apiVaultSource: VaultSource = {
     const response = await get(`/v1/vaults/${id}`);
     if (response.status === 404) return null;
     const answer = await body(response);
+    const vault = readVault(answer.vault);
     return {
-      ...readVault(answer.vault),
+      ...vault,
       cycles: list(answer.cycles, 'a list of cycles').map(readCycle),
+      pool: readPool(answer.pool, vault),
     };
   },
 

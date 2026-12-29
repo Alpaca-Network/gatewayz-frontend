@@ -49,6 +49,8 @@ export interface Vault {
   /** The stablecoin deposited, by its ticker. */
   depositAsset: string;
   status: VaultStatus;
+  /** Since when a paused vault has been paused (ISO 8601); null for any other status, or when not sent. */
+  pausedSince: string | null;
   /** One line on where deposits are put to work. Never a promised rate. */
   strategy: string;
   totalDepositsMicros: string;
@@ -77,9 +79,26 @@ export interface CycleResult {
   watcherSigned: boolean;
 }
 
+/** The lending side of a credit vault. Every figure comes from the service, never from this app. */
+export interface LendingPool {
+  /** Lent to borrowers now. Never more than the vault holds. */
+  lentOutMicros: string;
+  /** What lenders could withdraw now. Never more than what is not lent out. */
+  availableNowMicros: string;
+  /** Withdrawals already asked for and waiting for borrowers to repay. */
+  queuedWithdrawalsMicros: string;
+  insuranceFundMicros: string;
+  /** Borrowing stops above this share lent, so lenders keep room to leave. */
+  lentCapBps: number;
+  /** The share of borrowers' interest that goes to the insurance fund. */
+  interestToFundBps: number;
+}
+
 export interface VaultDetail extends Vault {
   /** Finished cycles, newest first. */
   cycles: CycleResult[];
+  /** The lending figures of a credit vault; null for every other vault. */
+  pool: LendingPool | null;
 }
 
 export type PositionStatus = 'active' | 'withdrawing';

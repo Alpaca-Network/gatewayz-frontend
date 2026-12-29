@@ -14,6 +14,7 @@ import { formatBps, formatDollars } from '@/lib/vault/amounts';
 import type { CycleResult, VaultDetail } from '@/lib/vault/types';
 import { useVault } from '@/lib/vault/use-vault';
 import * as copy from './copy';
+import { LendFacts } from './LendFacts';
 import { Fact, formatDate, LoadFailed, LoadingRows } from './parts';
 import { Pill } from './ui';
 
@@ -42,7 +43,10 @@ function Terms({ vault }: { vault: VaultDetail }) {
           </CardTitle>
           <StatusBadge status={vault.status} />
         </div>
-        <CardDescription>{copy.STATUS_NOTE[vault.status]}</CardDescription>
+        <CardDescription>
+          {copy.STATUS_NOTE[vault.status]}
+          {vault.pausedSince && ` ${copy.PAUSED_SINCE}: ${formatDate(vault.pausedSince, copy.NOT_SET)}.`}
+        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
@@ -159,6 +163,7 @@ export function VaultDetailView({ id }: { id: string }) {
     <>
       <BackLink />
       <Terms vault={vault.data} />
+      {vault.data.pool && <LendFacts pool={vault.data.pool} totalDepositsMicros={vault.data.totalDepositsMicros} />}
       <Cycles cycles={vault.data.cycles} />
     </>
   );

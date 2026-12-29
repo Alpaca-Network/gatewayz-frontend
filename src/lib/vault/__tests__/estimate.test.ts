@@ -76,6 +76,13 @@ describe('roomLeft and amountProblem', () => {
     expect(amountProblem('100000000', { ...open, status })).toBe('not_open');
   });
 
+  it('a full vault says it is full, whatever is typed, even nothing', () => {
+    const full = { ...open, totalDepositsMicros: open.capMicros };
+    expect(amountProblem(null, full)).toBe('at_cap');
+    expect(amountProblem('100000000', full)).toBe('at_cap');
+    expect(amountProblem('100000000', { ...open, totalDepositsMicros: '9000000000000' })).toBe('at_cap');
+  });
+
   it('a vault without a cap has no upper bound', () => {
     expect(amountProblem('9'.repeat(30), { ...open, capMicros: null })).toBeNull();
   });
