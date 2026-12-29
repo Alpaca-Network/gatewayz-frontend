@@ -158,6 +158,18 @@ describe('reading a vault', () => {
   });
 });
 
+describe('upper bounds on an answer', () => {
+  it('a name at the limit is read, one character more is a fault', () => {
+    expect(readVault({ ...VAULT, name: 'n'.repeat(200) }).name).toHaveLength(200);
+    expect(() => readVault({ ...VAULT, name: 'n'.repeat(201) })).toThrow(VaultApiError);
+  });
+
+  it('a list at the limit is read', async () => {
+    mockAuthRequest.mockResolvedValue(json({ vaults: Array.from({ length: 1000 }, () => VAULT) }));
+    await expect(apiVaultSource.listVaults()).resolves.toHaveLength(1000);
+  });
+});
+
 describe('reading a cycle and a position', () => {
   it('reads both', () => {
     expect(readCycle(CYCLE)).toMatchObject({ cycle: 3, yieldMicros: '1000000007', watcherSigned: true });
@@ -310,6 +322,7 @@ describe('the API source', () => {
     ['no list', {}],
     ['a list that is not one', { vaults: 'none' }],
     ['one malformed vault among good ones', { vaults: [VAULT, { ...VAULT, status: 'frozen' }] }],
+    ['a list past the limit', { vaults: Array.from({ length: 1001 }, () => VAULT) }],
   ])('fails on %s rather than showing fewer vaults than there are', async (_name, answer) => {
     mockAuthRequest.mockResolvedValue(json(answer));
     await expect(apiVaultSource.listVaults()).rejects.toThrow(VaultApiError);
