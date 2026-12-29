@@ -68,13 +68,19 @@ function row(value: unknown, what: string): Row {
   return value as Row;
 }
 
+// Upper bounds on what one answer may hold. They are far above anything the
+// service should send; an answer past them is a fault, not something to
+// render (a name of a million characters, a list that never ends).
+const MAX_TEXT = 200;
+const MAX_LIST = 1000;
+
 function list(value: unknown, what: string): unknown[] {
-  if (!Array.isArray(value)) throw unreadable(what);
+  if (!Array.isArray(value) || value.length > MAX_LIST) throw unreadable(what);
   return value;
 }
 
 function text(value: unknown, what: string): string {
-  if (typeof value !== 'string' || value === '') throw unreadable(what);
+  if (typeof value !== 'string' || value === '' || value.length > MAX_TEXT) throw unreadable(what);
   return value;
 }
 
