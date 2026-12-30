@@ -70,6 +70,9 @@ export const NO_OPEN_VAULT = 'No vault is open for deposits right now.';
 export const FIELD_SHARE = 'How much of the yield do you want as AI?';
 export const SHARE_SCALE_LOW = '0%: all cash';
 export const SHARE_SCALE_HIGH = '100%: all AI';
+/** What the slider is set to, in words, for a screen reader. */
+export const shareInWords = (asAi: string, asCash: string) => `${asAi} as AI, ${asCash} as cash`;
+export const REQUIRED = 'required';
 export const EST_AS_AI = 'As AI, per cycle';
 export const EST_AS_CASH = 'As cash, per cycle';
 export const claimableIn = (asset: string) => `claimable in ${asset}`;
@@ -91,6 +94,8 @@ export const REVIEW_FIRST_CREDIT_VALUE = 'After the cycle ends';
 export const REVIEW_WITHDRAW = 'Withdraw';
 export const REVIEW_WITHDRAW_VALUE = 'Any time the strategy allows';
 export const ACKNOWLEDGE = 'I understand that yield varies, that the strategy can lose money, and that deposits are not insured.';
+/** Shown under the main button while a box is still unticked, so a button that does nothing says why. */
+export const ACK_NEEDED = { one: 'Tick the box above to continue.', both: 'Tick both boxes above to continue.' } as const;
 export const REVIEW_AND_SIGN = 'Review and sign in wallet';
 export const KEYS_NOTE = 'We never hold your keys. Your wallet shows the exact transaction.';
 export const SIGN_NOT_READY_TITLE = 'Nothing was sent';
@@ -124,6 +129,11 @@ export const BAR_LIMIT = 'Borrowing limit';
 export const BAR_AUTO_REPAY = 'Automatic repayment';
 export const autoRepayRule = (line: string, penalty: string, warnings: string) =>
   `If the debt reaches ${line} of your deposit, the deposit repays the whole loan by itself, with a ${penalty} penalty. What is left stays yours. We warn you by email and here at ${warnings}.`;
+// PLACEHOLDER, not final wording. A borrower ticks this box before drawing.
+// The sentence they agree to has not been written; the automatic repayment
+// rule above it (autoRepayRule) is the explanation it refers to.
+export const ACKNOWLEDGE_AUTO_REPAY_PLACEHOLDER = '[Placeholder: acknowledgement of the automatic repayment rule. Final wording to come.]';
+export const healthNow = (word: string) => `${TILE_HEALTH}: ${word}`;
 export const DRAW_TITLE = 'Draw more AI';
 export const DRAW_AMOUNT = 'Amount in dollars';
 export const DRAW_DEBT_AFTER = 'Debt after this draw';

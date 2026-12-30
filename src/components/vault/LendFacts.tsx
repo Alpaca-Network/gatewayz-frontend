@@ -11,7 +11,8 @@ import * as copy from './copy';
 import { Fact } from './parts';
 import { Panel } from './ui';
 
-export function LendFacts({ pool, totalDepositsMicros }: { pool: LendingPool; totalDepositsMicros: string }) {
+/** `ruleId` names the loss rule, so the box a lender ticks can point at it. */
+export function LendFacts({ pool, totalDepositsMicros, ruleId }: { pool: LendingPool; totalDepositsMicros: string; ruleId?: string }) {
   const share = lentShareBps(pool, totalDepositsMicros);
   const queued = pool.queuedWithdrawalsMicros !== '0';
   return (
@@ -33,7 +34,7 @@ export function LendFacts({ pool, totalDepositsMicros }: { pool: LendingPool; to
       </dl>
       {queued && <p className="text-sm font-semibold">{copy.lendQueued(formatDollars(pool.queuedWithdrawalsMicros))}</p>}
       {atLentCap(pool, totalDepositsMicros) && <p className="text-sm font-semibold">{copy.LEND_AT_CAP}</p>}
-      <div className="flex flex-col gap-1 rounded-xl border-2 border-foreground p-4">
+      <div id={ruleId} className="flex flex-col gap-1 rounded-xl border-2 border-foreground p-4">
         <h3 className="font-bold">{copy.LEND_LOSS_TITLE}</h3>
         <p>{copy.LEND_LOSS_RULE}</p>
       </div>

@@ -5,7 +5,7 @@
 // moved, what to do next.
 import Link from 'next/link';
 import * as copy from '@/components/vault/copy';
-import { PLAIN_BUTTON, TEXT_LINK } from '@/components/vault/ui';
+import { PLAIN_BUTTON, TOUCH_LINK } from '@/components/vault/ui';
 
 export default function VaultError({ reset }: { error: Error; reset: () => void }) {
   return (
@@ -13,7 +13,7 @@ export default function VaultError({ reset }: { error: Error; reset: () => void 
       <h1 className="text-xl font-bold">{copy.SCREEN_FAILED_TITLE}</h1>
       <p>{copy.SCREEN_FAILED_BODY}</p>
       <button type="button" className={PLAIN_BUTTON} onClick={reset}>{copy.TRY_AGAIN}</button>
-      <Link href="/vault" className={TEXT_LINK}>{copy.BACK_TO_VAULTS}</Link>
+      <Link href="/vault" className={TOUCH_LINK}>{copy.BACK_TO_VAULTS}</Link>
     </div>
   );
 }

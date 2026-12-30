@@ -9,7 +9,7 @@ import { ROLES } from '@/lib/vault/types';
 import { useAudit, useMembers } from '@/lib/vault/use-vault';
 import * as copy from './copy';
 import { formatDate, LoadFailed, LoadingRows } from './parts';
-import { LABEL, PageHeader, Panel } from './ui';
+import { LABEL, PageHeader, Panel, ScrollRegion } from './ui';
 
 const CELL = 'px-5 py-3 text-left';
 const yesNo = (yes: boolean) => (yes ? copy.YES : copy.NO);
@@ -26,8 +26,8 @@ function Members() {
       ) : members.data.length === 0 ? (
         <Panel>{copy.NO_MEMBERS}</Panel>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border">
-          <table className="w-full min-w-[480px]">
+        <ScrollRegion labelledBy="members-title" className="rounded-2xl border">
+          <table aria-labelledby="members-title" className="w-full min-w-[480px]">
             <thead>
               <tr>
                 {[copy.COL_MEMBER, copy.COL_ROLE, copy.COL_CAN_MOVE_MONEY].map((heading) => (
@@ -45,7 +45,7 @@ function Members() {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       )}
     </section>
   );
@@ -55,8 +55,8 @@ function RoleTable() {
   return (
     <section aria-labelledby="roles-title" className="flex min-w-0 flex-col gap-4">
       <h2 id="roles-title" className="text-xl font-bold">{copy.ROLES_TITLE}</h2>
-      <div className="overflow-x-auto rounded-2xl border">
-        <table className="w-full min-w-[560px]">
+      <ScrollRegion labelledBy="roles-title" className="rounded-2xl border">
+        <table aria-labelledby="roles-title" className="w-full min-w-[560px]">
           <thead>
             <tr>
               <th scope="col" className={`${CELL} ${LABEL}`}>{copy.COL_ROLE_ACTION}</th>
@@ -70,7 +70,7 @@ function RoleTable() {
               <tr key={line.action} className="border-t">
                 <th scope="row" className={`${CELL} font-normal`}>{line.action}</th>
                 {ROLES.map((role) => (
-                  <td key={role} className={`${CELL} ${line.roles.includes(role) ? 'font-bold' : 'text-muted-foreground'}`}>
+                  <td key={role} className={`${CELL} ${line.roles.includes(role) ? 'font-bold' : 'text-foreground/65'}`}>
                     {yesNo(line.roles.includes(role))}
                   </td>
                 ))}
@@ -78,8 +78,8 @@ function RoleTable() {
             ))}
           </tbody>
         </table>
-      </div>
-      <p className="text-sm text-muted-foreground">{copy.ROLES_NOTE}</p>
+      </ScrollRegion>
+      <p className="text-sm text-foreground/65">{copy.ROLES_NOTE}</p>
     </section>
   );
 }
@@ -94,16 +94,16 @@ function Audit() {
       ) : audit.isError ? (
         <LoadFailed onRetry={() => void audit.refetch()} />
       ) : audit.data.length === 0 ? (
-        <p className="text-muted-foreground">{copy.NO_AUDIT}</p>
+        <p className="text-foreground/65">{copy.NO_AUDIT}</p>
       ) : (
-        <ul className="flex flex-col">
+        <ul role="list" className="flex flex-col">
           {audit.data.map((entry) => (
             <li key={entry.id} className="flex flex-col border-b py-3 last:border-b-0">
               <span className="font-semibold">
                 {entry.action}
                 {entry.amountMicros !== null && <span className="tabular-nums"> · {formatDollarsShort(entry.amountMicros)}</span>}
               </span>
-              <span className="text-sm text-muted-foreground">{copy.auditLine(entry.actor, formatDate(entry.at, copy.NOT_SET))}</span>
+              <span className="text-sm text-foreground/65">{copy.auditLine(entry.actor, formatDate(entry.at, copy.NOT_SET))}</span>
             </li>
           ))}
         </ul>

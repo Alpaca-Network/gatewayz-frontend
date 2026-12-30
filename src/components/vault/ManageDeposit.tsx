@@ -7,39 +7,23 @@
 // Withdraw is always on the page, never hidden and never switched off by a
 // pause: the way out stays visible.
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { dollarsToMicros, formatBps, formatDollars } from '@/lib/vault/amounts';
 import type { Position, VaultModel } from '@/lib/vault/types';
 import { useModels, usePositions, useVaults } from '@/lib/vault/use-vault';
 import { freeToWithdrawMicros, withdrawProblem } from '@/lib/vault/withdraw';
 import { AccessNote, useMoneyAccess, type MoneyAccess } from './access';
 import * as copy from './copy';
-import { LoadFailed, LoadingRows } from './parts';
-import { ACCENT_BUTTON, LABEL, PageHeader, Panel, PLAIN_BUTTON, TEXT_LINK } from './ui';
+import { LoadFailed, LoadingRows, NotSent } from './parts';
+import { ShareSlider } from './ShareSlider';
+import { ACCENT_BUTTON, FIELD, LABEL, PageHeader, Panel, PLAIN_BUTTON, TOUCH_LINK } from './ui';
 
-const FIELD =
-  'min-h-11 w-full rounded-lg border border-foreground/40 bg-background px-4 text-base focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground';
-const SHARE_STEP_BPS = 500;
-
-/** Says nothing was sent, in the three parts every error has, and takes the focus. */
-function NotSent({ onBack }: { onBack: () => void }) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => box.current?.focus(), []);
-  return (
-    <div ref={box} tabIndex={-1} role="alert" className="flex flex-col gap-2 rounded-xl border-2 border-foreground p-4 outline-none">
-      <p className="font-bold">{copy.ACTION_NOT_SENT_TITLE}</p>
-      <p className="text-sm">{copy.ACTION_NOT_SENT_BODY}</p>
-      <button type="button" className={PLAIN_BUTTON} onClick={onBack}>
-        {copy.BACK_TO_FORM}
-      </button>
-    </div>
-  );
-}
+const notSentWords = { title: copy.ACTION_NOT_SENT_TITLE, body: copy.ACTION_NOT_SENT_BODY };
 
 function Figure({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4 border-b py-2 last:border-b-0">
-      <dt className="text-muted-foreground">
+      <dt className="text-foreground/65">
         {label}
         {note && <span className="block text-sm">{note}</span>}
       </dt>
@@ -54,6 +38,8 @@ function ChangeShare({ position, models, access, noteId }: { position: Position;
   const [notSent, setNotSent] = useState(false);
   const shareId = useId();
   const modelFieldId = useId();
+  const effectId = useId();
+  const button = useRef<HTMLButtonElement>(null);
   const wantsAi = shareBps > 0;
   const model = models.find((m) => m.id === modelId) ?? null;
   const unchanged = shareBps === position.inferenceBps && (!wantsAi || modelId === position.model);
@@ -77,24 +63,14 @@ function ChangeShare({ position, models, access, noteId }: { position: Position;
             <label htmlFor={shareId} className={LABEL}>{copy.SHARE_NEW}</label>
             <span className="text-2xl font-extrabold tabular-nums">{formatBps(shareBps)}</span>
           </div>
-          <input
+          <ShareSlider
             id={shareId}
-            type="range"
-            min={0}
-            max={10_000}
-            step={SHARE_STEP_BPS}
-            value={shareBps}
-            onChange={(e) => {
-              setShareBps(Number(e.target.value));
+            bps={shareBps}
+            onChange={(bps) => {
+              setShareBps(bps);
               setNotSent(false);
             }}
-            aria-valuetext={formatBps(shareBps)}
-            className="h-11 w-full accent-red-600"
           />
-          <div className="flex justify-between text-sm text-muted-foreground">
-            <span>{copy.SHARE_SCALE_LOW}</span>
-            <span>{copy.SHARE_SCALE_HIGH}</span>
-          </div>
         </div>
         {wantsAi &&
           (models.length === 0 ? (
@@ -109,17 +85,26 @@ function ChangeShare({ position, models, access, noteId }: { position: Position;
               </select>
             </div>
           ))}
-        <p className="text-sm text-muted-foreground">{unchanged ? copy.SHARE_UNCHANGED : copy.SHARE_EFFECT}</p>
+        <p id={effectId} className="text-sm text-foreground/65">{unchanged ? copy.SHARE_UNCHANGED : copy.SHARE_EFFECT}</p>
         <button
+          ref={button}
           type="submit"
           className={PLAIN_BUTTON}
           disabled={!blocked && (unchanged || (wantsAi && !model))}
           aria-disabled={blocked || undefined}
-          aria-describedby={blocked ? noteId : undefined}
+          aria-describedby={blocked ? `${noteId} ${effectId}` : effectId}
         >
           {copy.REVIEW_SHARE_CHANGE}
         </button>
-        {notSent && <NotSent onBack={() => setNotSent(false)} />}
+        {notSent && (
+          <NotSent
+            {...notSentWords}
+            onBack={() => {
+              setNotSent(false);
+              button.current?.focus();
+            }}
+          />
+        )}
       </form>
     </Panel>
   );
@@ -131,6 +116,9 @@ function Withdraw({ position, access, noteId }: { position: Position; access: Mo
   const [notSent, setNotSent] = useState(false);
   const amountId = useId();
   const problemId = useId();
+  const timingId = useId();
+  const field = useRef<HTMLInputElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const free = freeToWithdrawMicros(position);
   const amountMicros = dollarsToMicros(typed);
   const problem = withdrawProblem(amountMicros, position);
@@ -141,7 +129,11 @@ function Withdraw({ position, access, noteId }: { position: Position; access: Mo
     event.preventDefault();
     if (blocked) return;
     setPressed(true);
-    if (problem) return;
+    if (problem) {
+      // The message is beside the field; the keyboard goes to the field it is about.
+      field.current?.focus();
+      return;
+    }
     setNotSent(true);
   }
 
@@ -167,20 +159,26 @@ function Withdraw({ position, access, noteId }: { position: Position; access: Mo
           )}
         </dl>
         <div className="flex flex-col gap-2">
-          <label htmlFor={amountId} className={LABEL}>{copy.WITHDRAW_AMOUNT}</label>
+          <div className="flex items-baseline gap-2">
+            <label htmlFor={amountId} className={LABEL}>{copy.WITHDRAW_AMOUNT}</label>
+            {/* For the eye. A screen reader gets "required" from the field itself. */}
+            <span aria-hidden="true" className={LABEL}>({copy.REQUIRED})</span>
+          </div>
           <div className="flex flex-wrap items-center gap-3">
             <input
               id={amountId}
-              className={`${FIELD} flex-1 text-xl font-bold tabular-nums`}
+              ref={field}
+              className={`${FIELD} min-w-0 flex-1 basis-40 text-xl font-bold tabular-nums`}
               inputMode="decimal"
               autoComplete="off"
+              required
               value={typed}
               onChange={(e) => {
                 setTyped(e.target.value);
                 setNotSent(false);
               }}
               aria-invalid={showProblem}
-              aria-describedby={showProblem ? problemId : undefined}
+              aria-describedby={showProblem ? `${problemId} ${timingId}` : timingId}
             />
             <button type="button" className={PLAIN_BUTTON} onClick={fillAll}>
               {copy.WITHDRAW_ALL}
@@ -190,11 +188,19 @@ function Withdraw({ position, access, noteId }: { position: Position; access: Mo
             <p id={problemId} role="alert" className="text-sm font-semibold">{copy.WITHDRAW_PROBLEM[problem]}</p>
           )}
         </div>
-        <p className="text-sm text-muted-foreground">{copy.WITHDRAW_TIMING}</p>
-        <button type="submit" className={ACCENT_BUTTON} aria-disabled={blocked || undefined} aria-describedby={blocked ? noteId : undefined}>
+        <p id={timingId} className="text-sm text-foreground/65">{copy.WITHDRAW_TIMING}</p>
+        <button ref={button} type="submit" className={ACCENT_BUTTON} aria-disabled={blocked || undefined} aria-describedby={blocked ? noteId : undefined}>
           {copy.REVIEW_WITHDRAW_BUTTON}
         </button>
-        {notSent && <NotSent onBack={() => setNotSent(false)} />}
+        {notSent && (
+          <NotSent
+            {...notSentWords}
+            onBack={() => {
+              setNotSent(false);
+              button.current?.focus();
+            }}
+          />
+        )}
       </form>
     </Panel>
   );
@@ -220,8 +226,8 @@ export function ManageDeposit({ id }: { id: string }) {
       ) : !position ? (
         <Panel className="flex flex-col gap-2">
           <h2 className="text-xl font-bold">{copy.DEPOSIT_NOT_FOUND_TITLE}</h2>
-          <p className="text-muted-foreground">{copy.DEPOSIT_NOT_FOUND_BODY}</p>
-          <Link href="/vault/deposits" className={TEXT_LINK}>{copy.BACK_TO_DEPOSITS}</Link>
+          <p className="text-foreground/65">{copy.DEPOSIT_NOT_FOUND_BODY}</p>
+          <Link href="/vault/deposits" className={`self-start ${TOUCH_LINK}`}>{copy.BACK_TO_DEPOSITS}</Link>
         </Panel>
       ) : (
         <>

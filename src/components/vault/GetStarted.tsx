@@ -70,7 +70,7 @@ function Step({ index, stepKey, state }: { index: number; stepKey: OnboardingSte
           'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold',
           done && 'bg-neutral-950 text-white dark:bg-white dark:text-neutral-950',
           next && 'bg-red-600 text-white',
-          !done && !next && 'border border-foreground/40 text-muted-foreground',
+          !done && !next && 'border border-foreground/60 text-foreground/65',
         )}
       >
         {index + 1}
@@ -80,7 +80,7 @@ function Step({ index, stepKey, state }: { index: number; stepKey: OnboardingSte
           <h2 className="text-lg font-bold">{copy.STEP_TITLE[stepKey]}</h2>
           <Pill tone={done ? 'solid' : next ? 'accent' : 'outline'}>{word}</Pill>
         </div>
-        <p className="text-muted-foreground">{body(stepKey, state)}</p>
+        <p className="text-foreground/65">{body(stepKey, state)}</p>
         <div>{action(stepKey, state)}</div>
       </div>
     </li>
@@ -93,9 +93,9 @@ function Steps({ state }: { state: Onboarding }) {
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <Pill>{copy.stepsDone(done, ONBOARDING_STEPS.length)}</Pill>
-        <p className="text-sm text-muted-foreground">{state.canMoveMoney ? copy.START_WHO : copy.START_READ_ONLY}</p>
+        <p className="text-sm text-foreground/65">{state.canMoveMoney ? copy.START_WHO : copy.START_READ_ONLY}</p>
       </div>
-      <ol className="flex flex-col gap-3">
+      <ol role="list" className="flex flex-col gap-3">
         {ONBOARDING_STEPS.map((key, index) => (
           <Step key={key} index={index} stepKey={key} state={state} />
         ))}
@@ -109,7 +109,7 @@ function Aside({ state }: { state: Onboarding }) {
     <div className="flex flex-col gap-4">
       <Panel tone="dark" className="flex flex-col gap-4">
         <h2 className="text-xl font-bold">{copy.AFTER_TITLE}</h2>
-        <ol className="flex flex-col gap-3">
+        <ol role="list" className="flex flex-col gap-3">
           {copy.AFTER_STEPS.map((line, index) => (
             <li key={line} className="flex gap-3">
               <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-neutral-950">
@@ -123,7 +123,7 @@ function Aside({ state }: { state: Onboarding }) {
       </Panel>
       <Panel className="flex flex-col gap-2">
         <h2 className="text-lg font-bold">{copy.RISKS_TITLE}</h2>
-        <p className="text-muted-foreground">{copy.RISKS_BODY}</p>
+        <p className="text-foreground/65">{copy.RISKS_BODY}</p>
       </Panel>
     </div>
   );

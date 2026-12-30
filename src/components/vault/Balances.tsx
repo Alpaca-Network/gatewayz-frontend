@@ -23,7 +23,7 @@ export function Statements() {
       <PageHeader title={copy.STATEMENTS_TITLE} intro={copy.STATEMENTS_INTRO} />
       <Panel className="flex max-w-2xl flex-col gap-2">
         <h2 className="text-xl font-bold">{copy.STATEMENTS_NOT_READY_TITLE}</h2>
-        <p className="text-muted-foreground">{copy.STATEMENTS_NOT_READY_BODY}</p>
+        <p className="text-foreground/65">{copy.STATEMENTS_NOT_READY_BODY}</p>
       </Panel>
     </>
   );

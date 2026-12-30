@@ -377,7 +377,7 @@ describe('a new deposit', () => {
     const { fireEvent } = await import('@testing-library/react');
     fireEvent.change(share, { target: { value: '0' } });
     expect(screen.queryByLabelText(copy.FIELD_MODEL)).not.toBeInTheDocument();
-    expect(share).toHaveAttribute('aria-valuetext', '0%');
+    expect(share).toHaveAttribute('aria-valuetext', copy.shareInWords('0%', '100%'));
   });
 
   it('says so when no vault is open', async () => {
@@ -501,6 +501,8 @@ describe('Lending', () => {
   it('keeps repay and close in sight, says why they do nothing yet, and sends nothing', async () => {
     const user = userEvent.setup();
     show(<Lending />);
+    // Drawing waits for the box about automatic repayment; repaying and closing never do.
+    await user.click(await screen.findByLabelText(copy.ACKNOWLEDGE_AUTO_REPAY_PLACEHOLDER));
     for (const name of [copy.DRAW_AI, copy.REPAY, copy.CLOSE_LOAN]) {
       const button = await screen.findByRole('button', { name });
       expect(button).toHaveAttribute('aria-disabled', 'true');

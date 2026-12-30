@@ -8,7 +8,7 @@
 // error has (what happened, whether money moved, what to do next), and
 // keeps what was typed.
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { dollarsToMicros, formatBps, formatCount, formatDollars, formatDollarsOwedShort, formatDollarsShort, formatDollarsSigned } from '@/lib/vault/amounts';
 import { amountProblem, estimateDeposit, roomLeft } from '@/lib/vault/estimate';
 import { notReadyFor } from '@/lib/vault/ready';
@@ -17,17 +17,14 @@ import { useModels, useOnboarding, useVault, useVaults } from '@/lib/vault/use-v
 import { AccessNote, useMoneyAccess } from './access';
 import * as copy from './copy';
 import { LendFacts } from './LendFacts';
-import { formatDate, LoadFailed, LoadingRows } from './parts';
-import { ACCENT_BUTTON, LABEL, PageHeader, Panel, PLAIN_BUTTON, TEXT_LINK } from './ui';
-
-const FIELD =
-  'min-h-11 w-full rounded-lg border border-foreground/40 bg-background px-4 text-base focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground';
-const SHARE_STEP_BPS = 500;
+import { formatDate, LoadFailed, LoadingRows, NotSent } from './parts';
+import { ShareSlider } from './ShareSlider';
+import { ACCENT_BUTTON, Acknowledge, FIELD, LABEL, PageHeader, Panel, PLAIN_BUTTON, TOUCH_LINK } from './ui';
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4 border-b py-2 last:border-b-0">
-      <dt className="text-muted-foreground">{label}</dt>
+      <dt className="text-foreground/65">{label}</dt>
       <dd className="text-right font-semibold tabular-nums">{value}</dd>
     </div>
   );
@@ -59,15 +56,15 @@ function Form({ vaults, models, firstVaultId, onboarding }: FormProps) {
   const [acknowledgedLoss, setAcknowledgedLoss] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [notSent, setNotSent] = useState(false);
-  const ids = { vault: useId(), amount: useId(), hint: useId(), problem: useId(), share: useId(), model: useId(), ack: useId(), ackLoss: useId(), ready: useId() };
-  const notice = useRef<HTMLDivElement>(null);
+  const ids = {
+    vault: useId(), amount: useId(), hint: useId(), problem: useId(), share: useId(), model: useId(), modelNote: useId(),
+    ack: useId(), ackLoss: useId(), ready: useId(), risks: useId(), lossRule: useId(), ackHint: useId(),
+  };
+  const amountField = useRef<HTMLInputElement>(null);
+  const mainButton = useRef<HTMLButtonElement>(null);
   const access = useMoneyAccess();
   const accessNoteId = useId();
   const lend = useLendFacts(open.find((v) => v.id === vaultId));
-
-  useEffect(() => {
-    if (notSent) notice.current?.focus();
-  }, [notSent]);
 
   const vault = open.find((v) => v.id === vaultId);
   if (!vault) return <Panel>{copy.NO_OPEN_VAULT}</Panel>;
@@ -93,9 +90,20 @@ function Form({ vaults, models, firstVaultId, onboarding }: FormProps) {
     event.preventDefault();
     if (blocked) return;
     setPressed(true);
-    if (problem || missingAck || (wantsAi && !model)) return;
+    if (problem) {
+      // The message is beside the field; the keyboard goes to the field it is about.
+      amountField.current?.focus();
+      return;
+    }
+    if (missingAck || (wantsAi && !model)) return;
     // Nothing is built or sent: signing is not connected.
     setNotSent(true);
+  }
+
+  /** Closing the notice puts the keyboard back on the button that opened it, not nowhere. */
+  function backToForm() {
+    setNotSent(false);
+    mainButton.current?.focus();
   }
 
   return (
@@ -103,7 +111,7 @@ function Form({ vaults, models, firstVaultId, onboarding }: FormProps) {
       <div className="flex min-w-0 flex-col gap-6">
       {lend.needed &&
         (lend.pool ? (
-          <LendFacts pool={lend.pool} totalDepositsMicros={vault.totalDepositsMicros} />
+          <LendFacts pool={lend.pool} totalDepositsMicros={vault.totalDepositsMicros} ruleId={ids.lossRule} />
         ) : lend.failed ? (
           <Panel className="flex flex-col gap-3">
             <p role="alert" className="font-semibold">{copy.LEND_FACTS_FAILED}</p>
@@ -113,10 +121,12 @@ function Form({ vaults, models, firstVaultId, onboarding }: FormProps) {
           <LoadingRows rows={1} />
         ))}
       <Panel className="flex min-w-0 flex-col gap-6">
-        <ol aria-label={copy.FLOW_LABEL} className="flex flex-wrap gap-2 text-sm">
+        {/* The list gives each step its number; the drawn number is for the eye only. */}
+        <ol role="list" aria-label={copy.FLOW_LABEL} className="flex flex-wrap gap-2 text-sm">
           {copy.FLOW_STEPS.map((step, index) => (
-            <li key={step} className="rounded-full border px-3 py-1 text-muted-foreground">
-              {index + 1} {step}
+            <li key={step} className="rounded-full border px-3 py-1 text-foreground/65">
+              <span aria-hidden="true">{index + 1} </span>
+              {step}
             </li>
           ))}
         </ol>
@@ -133,13 +143,19 @@ function Form({ vaults, models, firstVaultId, onboarding }: FormProps) {
         )}
 
         <div className="flex flex-col gap-2">
-          <label htmlFor={ids.amount} className={LABEL}>{copy.FIELD_AMOUNT}</label>
+          <div className="flex items-baseline gap-2">
+            <label htmlFor={ids.amount} className={LABEL}>{copy.FIELD_AMOUNT}</label>
+            {/* For the eye. A screen reader gets "required" from the field itself. */}
+            <span aria-hidden="true" className={LABEL}>({copy.REQUIRED})</span>
+          </div>
           <div className="flex items-center gap-3">
             <input
               id={ids.amount}
-              className={`${FIELD} text-2xl font-bold tabular-nums`}
+              ref={amountField}
+              className={`${FIELD} min-w-0 text-2xl font-bold tabular-nums`}
               inputMode="decimal"
               autoComplete="off"
+              required
               value={typed}
               onChange={(e) => {
                 setTyped(e.target.value);
@@ -150,7 +166,7 @@ function Form({ vaults, models, firstVaultId, onboarding }: FormProps) {
             />
             <span className="font-semibold">{vault.depositAsset}</span>
           </div>
-          <p id={ids.hint} className="text-sm text-muted-foreground">
+          <p id={ids.hint} className="text-sm text-foreground/65">
             {copy.amountHint(formatDollarsOwedShort(vault.minDepositMicros), room === null ? null : formatDollarsShort(room))}
           </p>
           {showProblem && problem && (
@@ -163,66 +179,53 @@ function Form({ vaults, models, firstVaultId, onboarding }: FormProps) {
             <label htmlFor={ids.share} className={LABEL}>{copy.FIELD_SHARE}</label>
             <span className="text-2xl font-extrabold tabular-nums">{formatBps(shareBps)}</span>
           </div>
-          <input
-            id={ids.share}
-            type="range"
-            min={0}
-            max={10_000}
-            step={SHARE_STEP_BPS}
-            value={shareBps}
-            onChange={(e) => setShareBps(Number(e.target.value))}
-            aria-valuetext={formatBps(shareBps)}
-            className="h-11 w-full accent-red-600"
-          />
-          <div className="flex justify-between text-sm text-muted-foreground">
-            <span>{copy.SHARE_SCALE_LOW}</span>
-            <span>{copy.SHARE_SCALE_HIGH}</span>
-          </div>
+          <ShareSlider id={ids.share} bps={shareBps} onChange={setShareBps} />
         </div>
 
-        {estimate ? (
-          <div className="flex flex-col gap-3" aria-live="polite">
+        {/* Always on the page, so a new estimate is read out; read whole, so each figure comes with its label. */}
+        <div aria-live="polite" aria-atomic="true">
+          {estimate && (
             <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="rounded-xl border p-4">
                 <dt className={LABEL}>{copy.EST_AS_AI}</dt>
                 <dd className="text-2xl font-extrabold tabular-nums">{formatDollars(estimate.asAiMicros)}</dd>
-                <dd className="text-sm text-muted-foreground">
+                <dd className="text-sm text-foreground/65">
                   {estimate.approxRequests === null ? copy.NO_REQUEST_ESTIMATE : copy.aboutRequests(formatCount(estimate.approxRequests))}
                 </dd>
               </div>
               <div className="rounded-xl border p-4">
                 <dt className={LABEL}>{copy.EST_AS_CASH}</dt>
                 <dd className="text-2xl font-extrabold tabular-nums">{formatDollars(estimate.asCashMicros)}</dd>
-                <dd className="text-sm text-muted-foreground">{copy.claimableIn(vault.depositAsset)}</dd>
+                <dd className="text-sm text-foreground/65">{copy.claimableIn(vault.depositAsset)}</dd>
               </div>
             </dl>
-            {vault.lastCycleRate && (
-              <p className="text-sm text-muted-foreground">
-                {copy.estimateBasis(formatDollars(vault.lastCycleRate.yieldMicros), formatDollarsShort(vault.lastCycleRate.perMicros))}
-              </p>
-            )}
-          </div>
-        ) : (
-          !vault.lastCycleRate && <p className="text-sm text-muted-foreground">{copy.NO_ESTIMATE}</p>
+          )}
+        </div>
+        {estimate && vault.lastCycleRate && (
+          <p className="text-sm text-foreground/65">
+            {copy.estimateBasis(formatDollars(vault.lastCycleRate.yieldMicros), formatDollarsShort(vault.lastCycleRate.perMicros))}
+          </p>
         )}
+        {!estimate && !vault.lastCycleRate && <p className="text-sm text-foreground/65">{copy.NO_ESTIMATE}</p>}
 
-        {wantsAi && (
-          <div className="flex flex-col gap-2">
-            <label htmlFor={ids.model} className={LABEL}>{copy.FIELD_MODEL}</label>
-            {models.length === 0 ? (
+        {wantsAi &&
+          (models.length === 0 ? (
+            // No field to label: the question is said with the reason there is nothing to choose.
+            <div className="flex flex-col gap-2">
+              <p className={LABEL}>{copy.FIELD_MODEL}</p>
               <p role="alert" className="text-sm font-semibold">{copy.NO_MODELS}</p>
-            ) : (
-              <>
-                <select id={ids.model} className={FIELD} value={modelId} onChange={(e) => setModelId(e.target.value)}>
-                  {models.map((m) => (
-                    <option key={m.id} value={m.id}>{m.name}</option>
-                  ))}
-                </select>
-                <p className="text-sm text-muted-foreground">{copy.MODEL_NOTE}</p>
-              </>
-            )}
-          </div>
-        )}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <label htmlFor={ids.model} className={LABEL}>{copy.FIELD_MODEL}</label>
+              <select id={ids.model} className={FIELD} value={modelId} onChange={(e) => setModelId(e.target.value)} aria-describedby={ids.modelNote}>
+                {models.map((m) => (
+                  <option key={m.id} value={m.id}>{m.name}</option>
+                ))}
+              </select>
+              <p id={ids.modelNote} className="text-sm text-foreground/65">{copy.MODEL_NOTE}</p>
+            </div>
+          ))}
       </Panel>
       </div>
 
@@ -237,38 +240,38 @@ function Form({ vaults, models, firstVaultId, onboarding }: FormProps) {
             <Row label={copy.REVIEW_FIRST_CREDIT} value={copy.REVIEW_FIRST_CREDIT_VALUE} />
             <Row label={copy.REVIEW_WITHDRAW} value={copy.REVIEW_WITHDRAW_VALUE} />
           </dl>
-          {lend.needed && (
-            <div className="flex items-start gap-3">
-              <input
-                id={ids.ackLoss}
-                type="checkbox"
-                className="mt-1 h-5 w-5 shrink-0 accent-red-600"
-                checked={acknowledgedLoss}
-                onChange={(e) => setAcknowledgedLoss(e.target.checked)}
-                aria-invalid={pressed && !acknowledgedLoss}
-              />
-              <label htmlFor={ids.ackLoss} className="text-sm">{copy.ACKNOWLEDGE_LOSS}</label>
-            </div>
-          )}
-          <div className="flex items-start gap-3">
-            <input
-              id={ids.ack}
-              type="checkbox"
-              className="mt-1 h-5 w-5 shrink-0 accent-red-600"
-              checked={acknowledged}
-              onChange={(e) => setAcknowledged(e.target.checked)}
-              aria-invalid={pressed && !acknowledged}
-            />
-            <label htmlFor={ids.ack} className="text-sm">{copy.ACKNOWLEDGE}</label>
+          {/* What can go wrong, in plain words, before the box that says it was read. */}
+          <div id={ids.risks} className="flex flex-col gap-1 rounded-xl border-2 border-foreground p-4">
+            <h3 className="font-bold">{copy.RISKS_TITLE}</h3>
+            <p className="text-sm">{copy.RISKS_BODY}</p>
           </div>
+          {lend.needed && (
+            <Acknowledge
+              id={ids.ackLoss}
+              label={copy.ACKNOWLEDGE_LOSS}
+              checked={acknowledgedLoss}
+              onChange={setAcknowledgedLoss}
+              describedBy={lend.pool ? ids.lossRule : undefined}
+              invalid={pressed && !acknowledgedLoss}
+            />
+          )}
+          <Acknowledge
+            id={ids.ack}
+            label={copy.ACKNOWLEDGE}
+            checked={acknowledged}
+            onChange={setAcknowledged}
+            describedBy={ids.risks}
+            invalid={pressed && !acknowledged}
+          />
           <AccessNote id={accessNoteId} />
           {(!readyKnown || notReady) && (
             <div id={ids.ready} role="note" className="flex flex-col gap-2 rounded-xl border-2 border-foreground p-4 text-sm">
               <p className="font-semibold">{notReady ? copy.NOT_READY[notReady] : copy.NOT_READY_UNKNOWN}</p>
-              <Link href="/vault/start" className={TEXT_LINK}>{copy.NOT_READY_LINK}</Link>
+              <Link href="/vault/start" className={`self-start ${TOUCH_LINK}`}>{copy.NOT_READY_LINK}</Link>
             </div>
           )}
           <button
+            ref={mainButton}
             type="submit"
             className={ACCENT_BUTTON}
             disabled={!blocked && (missingAck || (wantsAi && !model))}
@@ -277,21 +280,16 @@ function Form({ vaults, models, firstVaultId, onboarding }: FormProps) {
           >
             {copy.REVIEW_AND_SIGN}
           </button>
-          <p className="text-sm text-muted-foreground">{copy.KEYS_NOTE}</p>
-          {notSent && (
-            <div ref={notice} tabIndex={-1} role="alert" className="flex flex-col gap-2 rounded-xl border-2 border-foreground p-4 outline-none">
-              <p className="font-bold">{copy.SIGN_NOT_READY_TITLE}</p>
-              <p className="text-sm">{copy.SIGN_NOT_READY_BODY}</p>
-              <button type="button" className={PLAIN_BUTTON} onClick={() => setNotSent(false)}>
-                {copy.BACK_TO_FORM}
-              </button>
-            </div>
+          {!blocked && missingAck && (
+            <p id={ids.ackHint} className="text-sm font-semibold">{lend.needed ? copy.ACK_NEEDED.both : copy.ACK_NEEDED.one}</p>
           )}
+          <p className="text-sm text-foreground/65">{copy.KEYS_NOTE}</p>
+          {notSent && <NotSent title={copy.SIGN_NOT_READY_TITLE} body={copy.SIGN_NOT_READY_BODY} onBack={backToForm} />}
         </Panel>
         <Panel className="flex flex-col gap-2">
           <h2 className="text-lg font-bold">{copy.MONEY_TITLE}</h2>
-          <p className="text-muted-foreground">{copy.MONEY_BODY}</p>
-          <Link href={`/vault/${vault.id}`} className={TEXT_LINK}>{copy.SEE_VAULT_PAGE}</Link>
+          <p className="text-foreground/65">{copy.MONEY_BODY}</p>
+          <Link href={`/vault/${vault.id}`} className={`self-start ${TOUCH_LINK}`}>{copy.SEE_VAULT_PAGE}</Link>
         </Panel>
       </div>
     </form>

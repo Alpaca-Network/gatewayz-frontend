@@ -13,10 +13,10 @@ const MICROS_PER_CENT = BigInt(10_000);
 const HUNDRED = BigInt(100);
 const ZERO = BigInt(0);
 const BPS = 10_000;
-const COMPACT_UNITS: readonly [string, bigint][] = [
-  ['B', BigInt(1_000_000_000)],
-  ['M', BigInt(1_000_000)],
-  ['K', BigInt(1_000)],
+const COMPACT_UNITS: readonly [string, bigint, string][] = [
+  ['B', BigInt(1_000_000_000), 'billion'],
+  ['M', BigInt(1_000_000), 'million'],
+  ['K', BigInt(1_000), 'thousand'],
 ];
 
 /** A string of digits with no sign, no spaces and no leading zero. */
@@ -88,13 +88,25 @@ export function formatDollarsShort(micros: string): string {
  * figure belongs on the detail page.
  */
 export function formatDollarsCompact(micros: string): string {
-  const dollars = amount(micros, 'formatDollarsCompact') / MICROS_PER_DOLLAR;
-  for (const [unit, size] of COMPACT_UNITS) {
+  return compact(micros, 'formatDollarsCompact', false);
+}
+
+/**
+ * The same figure with the unit as a word, for a screen reader: "$2.1
+ * million", "$640 thousand". "$2.1M" is read out letter by letter by some.
+ */
+export function formatDollarsCompactWords(micros: string): string {
+  return compact(micros, 'formatDollarsCompactWords', true);
+}
+
+function compact(micros: string, caller: string, words: boolean): string {
+  const dollars = amount(micros, caller) / MICROS_PER_DOLLAR;
+  for (const [letter, size, word] of COMPACT_UNITS) {
     if (dollars >= size) {
       const tenths = (dollars * BigInt(10)) / size;
       const whole = tenths / BigInt(10);
       const tenth = tenths % BigInt(10);
-      return `$${grouped(whole)}${tenth === ZERO ? '' : `.${tenth}`}${unit}`;
+      return `$${grouped(whole)}${tenth === ZERO ? '' : `.${tenth}`}${words ? ` ${word}` : letter}`;
     }
   }
   return formatDollarsShort(micros);
