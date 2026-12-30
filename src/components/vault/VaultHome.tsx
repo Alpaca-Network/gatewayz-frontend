@@ -7,13 +7,13 @@
 // one failed answer never blanks or falsifies the rest.
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { formatBps, formatCount, formatDollarsCompact, formatDollarsShort } from '@/lib/vault/amounts';
-import { summarize, timeLeft } from '@/lib/vault/summary';
+import { formatBps, formatCount, formatDollarsCompact, formatDollarsCompactWords, formatDollarsShort } from '@/lib/vault/amounts';
+import { summarize, timeLeft, timeLeftParts } from '@/lib/vault/summary';
 import type { AiBalance, Vault } from '@/lib/vault/types';
 import { useAiBalances, usePositions, useVaults } from '@/lib/vault/use-vault';
 import * as copy from './copy';
 import { LoadFailed, LoadingRows } from './parts';
-import { ACCENT_BUTTON, LABEL, LevelBar, PageHeader, Panel, Pill, PLAIN_BUTTON, TEXT_LINK, Tile } from './ui';
+import { ACCENT_BUTTON, LABEL, LevelBar, PageHeader, Panel, Pill, PLAIN_BUTTON, ScrollRegion, Spoken, TOUCH_LINK, Tile } from './ui';
 
 /** The time now, refreshed every minute, so the countdown moves without a reload. */
 function useNow(): number {
@@ -44,8 +44,11 @@ function Summary() {
   const none = positions.data.length === 0;
   const assets = [...new Set(vaults.data.filter((v) => positions.data.some((p) => p.vaultId === v.id)).map((v) => v.depositAsset))];
   const left = timeLeft(summary.nextCycleEndsAt, now);
+  const leftParts = timeLeftParts(summary.nextCycleEndsAt, now);
   return (
-    <dl aria-label={copy.SUMMARY_LABEL} className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    // The name is on a section: a name on the list itself is not read by every screen reader.
+    <section aria-label={copy.SUMMARY_LABEL}>
+    <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Tile
         label={copy.TILE_DEPOSITED}
         value={formatDollarsShort(summary.depositedMicros)}
@@ -71,15 +74,21 @@ function Summary() {
           ) : (
             <>
               {summary.mixedShares && <span className="block">{copy.TILE_AI_SHARE_MIXED_NOTE}</span>}
-              <Link href="/vault/deposits" className={TEXT_LINK}>
+              <Link href="/vault/deposits" className={TOUCH_LINK}>
                 {copy.CHANGE_AI_SHARE}
               </Link>
             </>
           )
         }
       />
-      <Tile tone="dark" label={copy.TILE_NEXT_CYCLE} value={left ?? copy.TILE_NEXT_CYCLE_UNKNOWN} note={copy.TILE_NEXT_CYCLE_NOTE} />
+      <Tile
+        tone="dark"
+        label={copy.TILE_NEXT_CYCLE}
+        value={left && leftParts ? <Spoken show={left} say={copy.timeLeftInWords(leftParts)} /> : copy.TILE_NEXT_CYCLE_UNKNOWN}
+        note={copy.TILE_NEXT_CYCLE_NOTE}
+      />
     </dl>
+    </section>
   );
 }
 
@@ -89,10 +98,11 @@ function describe(vault: Vault): string {
   return parts.join(' · ');
 }
 
-function deposits(vault: Vault): string {
+/** What a vault holds, written with a given way of shortening a figure. */
+function deposits(vault: Vault, format: (micros: string) => string): string {
   if (vault.status === 'planned') return copy.NOT_OPEN_YET;
-  const held = formatDollarsCompact(vault.totalDepositsMicros);
-  return vault.capMicros === null ? held : copy.ofCap(held, formatDollarsCompact(vault.capMicros));
+  const held = format(vault.totalDepositsMicros);
+  return vault.capMicros === null ? held : copy.ofCap(held, format(vault.capMicros));
 }
 
 function VaultRow({ vault }: { vault: Vault }) {
@@ -102,20 +112,22 @@ function VaultRow({ vault }: { vault: Vault }) {
     <tr className="border-t">
       <th scope="row" className="px-5 py-4 text-left align-top font-normal">
         {planned ? (
-          <span className="font-semibold text-muted-foreground">{vault.name}</span>
+          <span className="font-semibold text-foreground/65">{vault.name}</span>
         ) : (
-          <Link href={`/vault/${vault.id}`} className="font-semibold hover:underline">
+          <Link href={`/vault/${vault.id}`} className={TOUCH_LINK}>
             {vault.name}
           </Link>
         )}
-        <span className="block text-sm text-muted-foreground">{planned ? copy.STATUS_NOTE.planned : describe(vault)}</span>
+        <span className="block text-sm text-foreground/65">{planned ? copy.STATUS_NOTE.planned : describe(vault)}</span>
       </th>
-      <td className="whitespace-nowrap px-5 py-4 align-top tabular-nums">{deposits(vault)}</td>
+      <td className="whitespace-nowrap px-5 py-4 align-top tabular-nums">
+        <Spoken show={deposits(vault, formatDollarsCompact)} say={deposits(vault, formatDollarsCompactWords)} />
+      </td>
       <td className="whitespace-nowrap px-5 py-4 align-top">
         {vault.pastYield && (
           <>
             <span className="block tabular-nums">{copy.aYear(formatBps(vault.pastYield.bps))}</span>
-            <span className="block text-sm text-muted-foreground">{copy.lastCycles(vault.pastYield.cycles)}</span>
+            <span className="block text-sm text-foreground/65">{copy.lastCycles(vault.pastYield.cycles)}</span>
           </>
         )}
       </td>
@@ -127,7 +139,7 @@ function VaultRow({ vault }: { vault: Vault }) {
           <Link
             href={`/vault/deposits/new?vault=${vault.id}`}
             aria-label={`${action}: ${vault.name}`}
-            className={`inline-flex min-h-11 items-center ${TEXT_LINK}`}
+            className={TOUCH_LINK}
           >
             {action}
           </Link>
@@ -149,12 +161,12 @@ function Vaults() {
       ) : vaults.data.length === 0 ? (
         <Panel>
           <p className="font-semibold">{copy.NO_VAULTS_TITLE}</p>
-          <p className="text-sm text-muted-foreground">{copy.NO_VAULTS_BODY}</p>
+          <p className="text-sm text-foreground/65">{copy.NO_VAULTS_BODY}</p>
         </Panel>
       ) : (
         <>
-          <div className="relative overflow-x-auto rounded-2xl border">
-            <table className="w-full min-w-[720px] text-base">
+          <ScrollRegion labelledBy="vaults-title" className="relative rounded-2xl border">
+            <table aria-labelledby="vaults-title" className="w-full min-w-[720px] text-base">
               <thead>
                 <tr>
                   {[copy.COL_VAULT, copy.COL_DEPOSITS, copy.COL_PAST_YIELD, copy.COL_STATUS].map((heading) => (
@@ -173,8 +185,8 @@ function Vaults() {
                 ))}
               </tbody>
             </table>
-          </div>
-          <p className="text-sm text-muted-foreground">{copy.VAULTS_FOOTNOTE}</p>
+          </ScrollRegion>
+          <p className="text-sm text-foreground/65">{copy.VAULTS_FOOTNOTE}</p>
         </>
       )}
     </section>
@@ -195,7 +207,9 @@ function BalanceRow({ balance }: { balance: AiBalance }) {
         <span className="tabular-nums">{copy.aboutRequests(formatCount(balance.approxRequests))}</span>
       </div>
       <LevelBar bps={balance.fullBps} />
-      <p className="text-sm text-muted-foreground">{note}</p>
+      {/* The bar, in words. */}
+      <span className="sr-only">{copy.balanceLevel(formatBps(balance.fullBps))}</span>
+      <p className="text-sm text-foreground/65">{note}</p>
     </li>
   );
 }
@@ -210,15 +224,15 @@ export function AiBalances() {
       ) : balances.isError ? (
         <LoadFailed onRetry={() => void balances.refetch()} />
       ) : balances.data.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{copy.AI_BALANCE_NONE}</p>
+        <p className="text-sm text-foreground/65">{copy.AI_BALANCE_NONE}</p>
       ) : (
-        <ul className="flex flex-col gap-5">
+        <ul role="list" className="flex flex-col gap-5">
           {balances.data.map((balance) => (
             <BalanceRow key={balance.model} balance={balance} />
           ))}
         </ul>
       )}
-      <p className="border-t pt-4 text-sm text-muted-foreground">{copy.AI_BALANCE_NOTE}</p>
+      <p className="border-t pt-4 text-sm text-foreground/65">{copy.AI_BALANCE_NOTE}</p>
       <Link href="/vault/lending" className={`${PLAIN_BUTTON} py-2 text-center`}>
         {copy.BORROW_CTA}
       </Link>

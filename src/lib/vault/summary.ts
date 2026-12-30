@@ -36,18 +36,30 @@ export function summarize(positions: Position[], vaults: Vault[]): VaultSummary 
   };
 }
 
+export interface TimeLeft {
+  days: number;
+  hours: number;
+  minutes: number;
+}
+
 /**
- * The time from `now` to `iso` as "2d 4h", "4h 10m" or "10m". Null when the
- * time has passed, is missing or cannot be read: the caller says so in words.
+ * The time from `now` to `iso` in whole days, hours and minutes (never less
+ * than one minute). Null when the time has passed, is missing or cannot be
+ * read: the caller says so in words.
  */
-export function timeLeft(iso: string | null, now: number): string | null {
+export function timeLeftParts(iso: string | null, now: number): TimeLeft | null {
   if (!iso) return null;
   const end = Date.parse(iso);
   if (Number.isNaN(end) || end <= now) return null;
-  const minutes = Math.floor((end - now) / 60_000);
-  const days = Math.floor(minutes / 1_440);
-  const hours = Math.floor((minutes % 1_440) / 60);
-  if (days > 0) return `${days}d ${hours}h`;
-  if (hours > 0) return `${hours}h ${minutes % 60}m`;
-  return `${Math.max(minutes, 1)}m`;
+  const minutes = Math.max(Math.floor((end - now) / 60_000), 1);
+  return { days: Math.floor(minutes / 1_440), hours: Math.floor((minutes % 1_440) / 60), minutes: minutes % 60 };
+}
+
+/** The same time as "2d 4h", "4h 10m" or "10m", for the eye. */
+export function timeLeft(iso: string | null, now: number): string | null {
+  const left = timeLeftParts(iso, now);
+  if (!left) return null;
+  if (left.days > 0) return `${left.days}d ${left.hours}h`;
+  if (left.hours > 0) return `${left.hours}h ${left.minutes}m`;
+  return `${left.minutes}m`;
 }

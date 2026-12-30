@@ -14,6 +14,9 @@ export const INTRO = 'Deposit stablecoins. Take the yield as AI usage, as cash, 
 
 // The menu
 export const MENU_LABEL = 'Gatewayz';
+export const SKIP_TO_CONTENT = 'Skip to the page';
+/** The name of a browser tab, so each screen has its own. */
+export const pageTitle = (screen: string) => `${screen} | Gatewayz`;
 export const MENU_OVERVIEW = 'Overview';
 export const MENU_MODELS = 'Models';
 export const MENU_KEYS = 'API keys';
@@ -44,6 +47,13 @@ export const CHANGE_AI_SHARE = 'Change AI share';
 export const TILE_NEXT_CYCLE = 'Next cycle';
 export const TILE_NEXT_CYCLE_NOTE = 'Yield is paid when each cycle ends';
 export const TILE_NEXT_CYCLE_UNKNOWN = 'Not scheduled';
+/** The countdown in full words, for a screen reader: "2 days 4 hours". */
+export const timeLeftInWords = (left: { days: number; hours: number; minutes: number }) => {
+  const part = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  if (left.days > 0) return `${part(left.days, 'day', 'days')} ${part(left.hours, 'hour', 'hours')}`;
+  if (left.hours > 0) return `${part(left.hours, 'hour', 'hours')} ${part(left.minutes, 'minute', 'minutes')}`;
+  return part(left.minutes, 'minute', 'minutes');
+};
 
 export const VAULTS_TITLE = 'Vaults';
 export const COL_DEPOSITS = 'Deposits';
@@ -67,6 +77,8 @@ export const AI_BALANCE_NOTE = 'Your API keys spend AI balance first, then your 
 export const AI_BALANCE_NO_USE = 'No recent use to estimate how long this lasts.';
 export const BORROW_CTA = 'Need more AI now? Borrow against your deposit';
 export const aboutRequests = (n: string) => `about ${n} requests`;
+/** How full a balance is, for a screen reader: the bar beside it says the same to the eye. */
+export const balanceLevel = (share: string) => `${share} of its recent high`;
 export const daysLeft = (n: number) => `About ${n} ${n === 1 ? 'day' : 'days'} left at your current use`;
 export const daysLeftLow = (n: number) => `Low: about ${n} ${n === 1 ? 'day' : 'days'} left. Card is used after that.`;
 
@@ -80,6 +92,7 @@ export const DEMO_BODY =
   'The vault service is not connected yet. Every vault, amount and date on these pages is made up to show the layout. Nothing here is a real balance or a forecast.';
 
 export const LOADING = 'Loading';
+export const LOADED = 'Loaded';
 export const LOAD_FAILED_TITLE = 'This could not be loaded';
 export const LOAD_FAILED_BODY = 'The vault service did not answer in a form this page can read. Nothing is shown rather than something that may be wrong. Please try again.';
 export const TRY_AGAIN = 'Try again';
